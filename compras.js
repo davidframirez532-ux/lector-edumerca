@@ -3,7 +3,7 @@
    $, ir, irMenu, postAdmin, elegir, pedirForm, esc, plata, num, fechaTxt, normal, productos. */
 (function(){
 "use strict";
-const COMPRAS_VERSION = "compras v78";
+const COMPRAS_VERSION = "compras v79";
 const SERVIDOR_MINIMO = 56;   /* versión de 15_compras.gs que necesita esta app */
 /* 🎨 Color de la campana de avisos de transferencias (arriba a la derecha). Cámbialo por el que quieras:
    "#8fc9ff" azul claro (el de la app) · "#3b82f6" azul · "#ffffff" blanco · "#ffd23f" amarillo · "#4fd6a8" verde */
@@ -586,7 +586,7 @@ function abrirAvisos(){
    y es la app la que la cierra a los 30 segundos.
    Condiciones: el navegador (o la app instalada) debe quedar abierto, aunque sea minimizado; el PIN se pide una vez por semana (los lunes)
    (si cambia el día sin PIN, avisa una vez que la alerta quedó en pausa). */
-const ALE_KEY = "tr_alerta", ALE_PAUSA_KEY = "tr_alerta_pausa", ALE_MS = 30 * 1000, CARTEL_MS = 60 * 1000, ALE_TAG = "tr-alerta";
+const ALE_KEY = "tr_alerta", ALE_PAUSA_KEY = "tr_alerta_pausa", ALE_MS = 30 * 1000, ALE_TAG = "tr-alerta";
 let aleDatos = null, aleHora = null, aleTotal = false, aleTodas = false, aleError = "", aleNuevas = new Set(), aleNoti = null, aleTimer = null;
 const alertaOn = () => leer(ALE_KEY) === "1";
 const enPantalla = id => { const p = $(id); return !!p && p.classList.contains("activa"); };
@@ -644,7 +644,7 @@ function cartelTr(nuevos){
     `<div style="font-weight:500;font-size:1rem;margin-top:6px">${esc(quienHora(x))}` +
     (nuevos.length > 1 ? ` · y ${nuevos.length - 1} más` : "") + `</div><div style="font-weight:500;font-size:.8rem;opacity:.8;margin-top:8px">Toca para ver todas</div>`;
   c.hidden = false;
-  clearTimeout(cartelTr.t); cartelTr.t = setTimeout(() => { c.hidden = true; }, CARTEL_MS);
+  clearTimeout(cartelTr.t); cartelTr.t = setTimeout(() => { c.hidden = true; }, ALE_MS);
 }
 function alertaEnPausa(){                               // cambió el día y no hay PIN: avisa una sola vez
   if(enPantalla("trAlerta")){ aleError = "Hay que volver a poner el PIN (cambió el día)"; pintarAle(); }
