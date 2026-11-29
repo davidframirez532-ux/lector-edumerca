@@ -343,6 +343,7 @@
     <button class="ppal" id="btnCatalogo">Catálogo completo</button>
     <button class="ghost" id="btnConteo">Conteo físico</button>
     <button class="ghost" id="btnDesarmes">Desarmes</button>
+    <button class="ghost" id="btnInvCrear">＋ Crear producto nuevo</button>
   </div>
 </section>
 
@@ -385,6 +386,7 @@
   <div style="display:flex;gap:8px;flex:none">
     <input class="buscador" id="buscador" type="search" placeholder="Buscar por nombre o código" autocomplete="off" enterkeyhint="search" style="flex:1;min-width:0">
     <button class="sec" id="btnListaEscanear" aria-label="Escanear" style="flex:none;font-size:1.4rem;padding:0 16px">📷</button>
+    <button class="sec" id="btnListaCrear" aria-label="Crear producto nuevo" style="flex:none;font-size:1.6rem;padding:0 16px">+</button>
   </div>
   <div class="chips" id="chips"></div>
   <div class="items" id="items"></div>
@@ -983,7 +985,9 @@ function pintarLista(){
     (!q || normal(i.n).includes(q) || i.c.includes(q) || i.b.includes(q))).slice(0, 400);
   const cont = $("items");
   if(!res.length){
-    cont.innerHTML = `<div class="vacio">${fuente().length ? "No hay productos con esa búsqueda" : "Cargando productos…"}</div>`;
+    cont.innerHTML = `<div class="vacio">${fuente().length ? "No hay productos con esa búsqueda" +
+      `<br><button class="ppal" style="margin-top:12px" onclick="window.crearProductoSuelto && crearProductoSuelto($('buscador').value, 'lista')">＋ Crear producto nuevo</button>`
+      : "Cargando productos…"}</div>`;
     return;
   }
   cont.replaceChildren(...res.map(i=>{
