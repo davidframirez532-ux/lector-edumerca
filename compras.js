@@ -3,7 +3,7 @@
    $, ir, irMenu, postAdmin, elegir, pedirForm, esc, plata, num, fechaTxt, normal, productos. */
 (function(){
 "use strict";
-const COMPRAS_VERSION = "compras v77";
+const COMPRAS_VERSION = "compras v78";
 const SERVIDOR_MINIMO = 56;   /* versión de 15_compras.gs que necesita esta app */
 /* 🎨 Color de la campana de avisos de transferencias (arriba a la derecha). Cámbialo por el que quieras:
    "#8fc9ff" azul claro (el de la app) · "#3b82f6" azul · "#ffffff" blanco · "#ffd23f" amarillo · "#4fd6a8" verde */
@@ -581,17 +581,17 @@ function abrirAvisos(){
    y abajo todas las de hoy. Se actualiza sola cada 5 segundos y no se devuelve sola al inicio.
    Con ⚙ se activa la VENTANITA de Windows en ESE computador (se guarda en él): aunque la app esté minimizada o detrás de
    otro programa, al llegar una transferencia sale la ventanita (abajo a la derecha) con el valor, el banco y quién.
-   Dura 1 minuto, o hasta que la cierren, o hasta que llegue otra (la nueva reemplaza a la anterior).
+   Dura 30 segundos, o hasta que la cierren, o hasta que llegue otra (la nueva reemplaza a la anterior).
    Windows por su cuenta quita las ventanitas normales a los ~5 segundos: por eso se piden "fijas" (requireInteraction)
-   y es la app la que la cierra al minuto.
+   y es la app la que la cierra a los 30 segundos.
    Condiciones: el navegador (o la app instalada) debe quedar abierto, aunque sea minimizado; el PIN se pide una vez por semana (los lunes)
    (si cambia el día sin PIN, avisa una vez que la alerta quedó en pausa). */
-const ALE_KEY = "tr_alerta", ALE_PAUSA_KEY = "tr_alerta_pausa", ALE_MS = 60 * 1000, ALE_TAG = "tr-alerta";
+const ALE_KEY = "tr_alerta", ALE_PAUSA_KEY = "tr_alerta_pausa", ALE_MS = 30 * 1000, CARTEL_MS = 60 * 1000, ALE_TAG = "tr-alerta";
 let aleDatos = null, aleHora = null, aleTotal = false, aleTodas = false, aleError = "", aleNuevas = new Set(), aleNoti = null, aleTimer = null;
 const alertaOn = () => leer(ALE_KEY) === "1";
 const enPantalla = id => { const p = $(id); return !!p && p.classList.contains("activa"); };
 const notifOk = () => "Notification" in window && Notification.permission === "granted";
-/* Una sola ventanita a la vez: la nueva reemplaza a la anterior y el reloj de 1 minuto vuelve a empezar.
+/* Una sola ventanita a la vez: la nueva reemplaza a la anterior y el reloj de 30 segundos vuelve a empezar.
    Con botones ("Cerrar" y "Ver todas") se muestra por el service worker (Windows solo deja botones así);
    tocar "Ver todas" o la ventanita abre la pantalla de alerta (ver sw.js → notificationclick). */
 const BOTONES_TR = [{action: "cerrar", title: "Cerrar"}, {action: "ver", title: "Ver todas"}];
@@ -644,7 +644,7 @@ function cartelTr(nuevos){
     `<div style="font-weight:500;font-size:1rem;margin-top:6px">${esc(quienHora(x))}` +
     (nuevos.length > 1 ? ` · y ${nuevos.length - 1} más` : "") + `</div><div style="font-weight:500;font-size:.8rem;opacity:.8;margin-top:8px">Toca para ver todas</div>`;
   c.hidden = false;
-  clearTimeout(cartelTr.t); cartelTr.t = setTimeout(() => { c.hidden = true; }, ALE_MS);
+  clearTimeout(cartelTr.t); cartelTr.t = setTimeout(() => { c.hidden = true; }, CARTEL_MS);
 }
 function alertaEnPausa(){                               // cambió el día y no hay PIN: avisa una sola vez
   if(enPantalla("trAlerta")){ aleError = "Hay que volver a poner el PIN (cambió el día)"; pintarAle(); }
@@ -787,9 +787,9 @@ $("btnAlertaTr").addEventListener("click", abrirAlerta);
 $("btnVolverAle").addEventListener("click", () => irMenu("ventas"));
 $("btnAleOpciones").addEventListener("click", () => {
   if(!alertaOn()) return elegir("Ventanita de Windows", [
-    {t: "Activar en este computador", sub: "Al llegar una transferencia sale una ventanita por 1 minuto, aunque la app esté minimizada", fn: activarAlerta}]);
+    {t: "Activar en este computador", sub: "Al llegar una transferencia sale una ventanita por 30 segundos, aunque la app esté minimizada", fn: activarAlerta}]);
   elegir("Ventanita de Windows (activada)", [
-    {t: "Probar", sub: "Muestra una ventanita de ejemplo (dura 1 minuto o hasta que la cierres)", fn: () => {
+    {t: "Probar", sub: "Muestra una ventanita de ejemplo (dura 30 segundos o hasta que la cierres)", fn: () => {
       if(!notifOk()) return activarAlerta();
       notificar("NEQUI · $50.000", "Ejemplo · a las " + new Date().toTimeString().slice(0, 5), iconoBanco("Nequi"), BOTONES_TR); }},
     {t: "Apagar en este computador", sub: "Deja de mostrar la ventanita (esta pantalla y la 🔔 siguen funcionando)", fn: () => { guardar(ALE_KEY, ""); pintarBotonAlerta(); pintarAle(); }}]);
