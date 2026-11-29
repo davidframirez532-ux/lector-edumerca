@@ -25,11 +25,14 @@ self.addEventListener("fetch", e => {
   );
 });
 
-// Tocar el aviso de una transferencia (celulares): trae la app al frente y abre Transferencias
+// Tocar el aviso de una transferencia: trae la app al frente y abre Transferencias.
+// Botones de la ventanita de Windows: "Cerrar" solo la cierra; "Ver todas" (o tocarla) abre la pantalla de alerta.
 self.addEventListener("notificationclick", e => {
   e.notification.close();
+  if (e.action === "cerrar") return;
+  const msg = e.action === "ver" || e.notification.tag === "tr-alerta" ? "abrirAlerta" : "abrirTransf";
   e.waitUntil(self.clients.matchAll({type: "window", includeUncontrolled: true}).then(cs => {
-    if (cs.length) { cs[0].postMessage("abrirTransf"); return cs[0].focus(); }
+    if (cs.length) { cs[0].postMessage(msg); return cs[0].focus(); }
     return self.clients.openWindow("./");
   }));
 });

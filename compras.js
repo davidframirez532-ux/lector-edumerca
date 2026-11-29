@@ -3,7 +3,7 @@
    $, ir, irMenu, postAdmin, elegir, pedirForm, esc, plata, num, fechaTxt, normal, productos. */
 (function(){
 "use strict";
-const COMPRAS_VERSION = "compras v76";
+const COMPRAS_VERSION = "compras v77";
 const SERVIDOR_MINIMO = 56;   /* versión de 15_compras.gs que necesita esta app */
 /* 🎨 Color de la campana de avisos de transferencias (arriba a la derecha). Cámbialo por el que quieras:
    "#8fc9ff" azul claro (el de la app) · "#3b82f6" azul · "#ffffff" blanco · "#ffd23f" amarillo · "#4fd6a8" verde */
@@ -591,21 +591,30 @@ let aleDatos = null, aleHora = null, aleTotal = false, aleTodas = false, aleErro
 const alertaOn = () => leer(ALE_KEY) === "1";
 const enPantalla = id => { const p = $(id); return !!p && p.classList.contains("activa"); };
 const notifOk = () => "Notification" in window && Notification.permission === "granted";
-/* Una sola ventanita a la vez: la nueva reemplaza a la anterior y el reloj de 1 minuto vuelve a empezar */
-function notificar(titulo, cuerpo, icono){
+/* Una sola ventanita a la vez: la nueva reemplaza a la anterior y el reloj de 1 minuto vuelve a empezar.
+   Con botones ("Cerrar" y "Ver todas") se muestra por el service worker (Windows solo deja botones así);
+   tocar "Ver todas" o la ventanita abre la pantalla de alerta (ver sw.js → notificationclick). */
+const BOTONES_TR = [{action: "cerrar", title: "Cerrar"}, {action: "ver", title: "Ver todas"}];
+function notificar(titulo, cuerpo, icono, botones){
   if(!notifOk()) return;
   const op = {body: cuerpo, tag: ALE_TAG, icon: icono || "icono-192.png", badge: "icono-192.png", requireInteraction: true, renotify: true};
   clearTimeout(aleTimer);
-  try{
-    if(aleNoti){ try{ aleNoti.close(); }catch(e){} }
+  if(aleNoti){ try{ aleNoti.close(); }catch(e){} aleNoti = null; }
+  const porPagina = () => {
     const n = aleNoti = new Notification(titulo, op);
     n.onclick = () => { try{ window.focus(); }catch(e){} n.close(); if(esAdmin()) abrirAlerta(); };
     n.onclose = () => { if(aleNoti === n) aleNoti = null; };
     aleTimer = setTimeout(() => n.close(), ALE_MS);
-  }catch(e){                                             // celulares: solo se puede por el service worker
-    if(!navigator.serviceWorker) return;
-    navigator.serviceWorker.ready.then(r => r.showNotification(titulo, op)
-      .then(() => { aleTimer = setTimeout(() => r.getNotifications({tag: ALE_TAG}).then(l => l.forEach(x => x.close())), ALE_MS); })).catch(() => {});
+  };
+  const porSW = () => navigator.serviceWorker.ready.then(r => r.showNotification(titulo, botones ? Object.assign({actions: botones}, op) : op)
+    .then(() => { aleTimer = setTimeout(() => r.getNotifications({tag: ALE_TAG}).then(l => l.forEach(x => x.close())), ALE_MS); }));
+  if(navigator.serviceWorker && navigator.serviceWorker.controller && botones){
+    porSW().catch(() => { try{ porPagina(); }catch(e){} });   // si el service worker falla, sale sin botones
+    return;
+  }
+  try{ porPagina(); }
+  catch(e){                                              // celulares: solo se puede por el service worker
+    if(navigator.serviceWorker) porSW().catch(() => {});
   }
 }
 const quienHora = x => (x.quien ? x.quien + " · " : "") + "a las " + x.hora;
@@ -616,7 +625,7 @@ function alertaTr(nuevos){                               // nuevos[0] es la más
   if(!alertaOn() || !nuevos.length) return;
   const x = nuevos[0];
   notificar(String(x.banco || "Transferencia").toUpperCase() + " · " + plata(x.valor),
-    quienHora(x) + (nuevos.length > 1 ? ` · y ${nuevos.length - 1} más` : ""), iconoBanco(x.banco));
+    quienHora(x) + (nuevos.length > 1 ? ` · y ${nuevos.length - 1} más` : ""), iconoBanco(x.banco), BOTONES_TR);
   if(!document.hidden && !enPantalla("trAlerta")) cartelTr(nuevos);
 }
 /* Aviso verde grande dentro de la app (si está a la vista en otra pantalla). Tocarlo abre la pantalla de alerta. */
@@ -782,11 +791,15 @@ $("btnAleOpciones").addEventListener("click", () => {
   elegir("Ventanita de Windows (activada)", [
     {t: "Probar", sub: "Muestra una ventanita de ejemplo (dura 1 minuto o hasta que la cierres)", fn: () => {
       if(!notifOk()) return activarAlerta();
-      notificar("💸 Llegó $50.000 por Nequi", "Ejemplo · a las " + new Date().toTimeString().slice(0, 5)); }},
+      notificar("NEQUI · $50.000", "Ejemplo · a las " + new Date().toTimeString().slice(0, 5), iconoBanco("Nequi"), BOTONES_TR); }},
     {t: "Apagar en este computador", sub: "Deja de mostrar la ventanita (esta pantalla y la 🔔 siguen funcionando)", fn: () => { guardar(ALE_KEY, ""); pintarBotonAlerta(); pintarAle(); }}]);
 });
 pintarBotonAlerta();
-if(navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", e => { if(e.data === "abrirTransf" && esAdmin()) alertaOn() ? abrirAlerta() : abrirTransf(); });
+if(navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", e => {
+  if(!esAdmin()) return;
+  if(e.data === "abrirAlerta") abrirAlerta();                       // botón "Ver todas" (o tocar la ventanita) en el PC
+  else if(e.data === "abrirTransf") alertaOn() ? abrirAlerta() : abrirTransf();
+});
 setInterval(() => { if(enPantalla("trAlerta") && aleHora) pintarAle(); }, 60000);   // si cambia el día, la pantalla se limpia
 
 /* Reloj de la revisión. Con la app minimizada o tapada más de 5 minutos, Chrome y Edge frenan los relojes normales
