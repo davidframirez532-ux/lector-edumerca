@@ -3,7 +3,7 @@
    $, ir, irMenu, postAdmin, elegir, pedirForm, esc, plata, num, fechaTxt, normal, productos. */
 (function(){
 "use strict";
-const COMPRAS_VERSION = "compras v79";
+const COMPRAS_VERSION = "compras v80";
 const SERVIDOR_MINIMO = 56;   /* versión de 15_compras.gs que necesita esta app */
 /* 🎨 Color de la campana de avisos de transferencias (arriba a la derecha). Cámbialo por el que quieras:
    "#8fc9ff" azul claro (el de la app) · "#3b82f6" azul · "#ffffff" blanco · "#ffd23f" amarillo · "#4fd6a8" verde */
@@ -592,9 +592,9 @@ const alertaOn = () => leer(ALE_KEY) === "1";
 const enPantalla = id => { const p = $(id); return !!p && p.classList.contains("activa"); };
 const notifOk = () => "Notification" in window && Notification.permission === "granted";
 /* Una sola ventanita a la vez: la nueva reemplaza a la anterior y el reloj de 30 segundos vuelve a empezar.
-   Con botones ("Cerrar" y "Ver todas") se muestra por el service worker (Windows solo deja botones así);
-   tocar "Ver todas" o la ventanita abre la pantalla de alerta (ver sw.js → notificationclick). */
-const BOTONES_TR = [{action: "cerrar", title: "Cerrar"}, {action: "ver", title: "Ver todas"}];
+   Con el botón "Cerrar" se muestra por el service worker (Windows solo deja botones así);
+   tocar la ventanita abre la pantalla de alerta (ver sw.js → notificationclick). */
+const BOTONES_TR = [{action: "cerrar", title: "Cerrar"}];
 function notificar(titulo, cuerpo, icono, botones){
   if(!notifOk()) return;
   const op = {body: cuerpo, tag: ALE_TAG, icon: icono || "icono-192.png", badge: "icono-192.png", requireInteraction: true, renotify: true};

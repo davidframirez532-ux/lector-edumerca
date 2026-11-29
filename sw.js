@@ -1,6 +1,6 @@
 // Service worker: permite instalar la app y abrirla aunque no haya internet.
 // Los precios NO se guardan aquí (los maneja la página con su copia local).
-const CACHE = "lector-edumerca-v89";
+const CACHE = "lector-edumerca-v90";
 const ARCHIVOS = ["./", "./index.html", "./manifest.webmanifest", "./icono-192.png", "./icono-512.png", "./icono-nequi.png", "./icono-daviplata.png"];
 
 self.addEventListener("install", e => {
@@ -26,7 +26,7 @@ self.addEventListener("fetch", e => {
 });
 
 // Tocar el aviso de una transferencia: trae la app al frente y abre Transferencias.
-// Botones de la ventanita de Windows: "Cerrar" solo la cierra; "Ver todas" (o tocarla) abre la pantalla de alerta.
+// Botón "Cerrar" de la ventanita de Windows: solo la cierra; tocarla abre la pantalla de alerta.
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   if (e.action === "cerrar") return;
