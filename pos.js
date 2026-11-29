@@ -171,7 +171,7 @@ async function cargarDia(fecha){
 }
 /* Sube una por una las cuentas guardadas en este equipo */
 async function enviar(){
-  if(enviando || !pend.length || !esAdmin() || !claveAdmin) return;   // sin PIN del día no se pregunta nada por detrás
+  if(enviando || !pend.length || !esAdmin() || !claveAdmin) return;   // sin PIN de la semana no se pregunta nada por detrás
   enviando = true;
   try{
     while(pend.length){

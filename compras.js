@@ -584,7 +584,7 @@ function abrirAvisos(){
    Dura 1 minuto, o hasta que la cierren, o hasta que llegue otra (la nueva reemplaza a la anterior).
    Windows por su cuenta quita las ventanitas normales a los ~5 segundos: por eso se piden "fijas" (requireInteraction)
    y es la app la que la cierra al minuto.
-   Condiciones: el navegador (o la app instalada) debe quedar abierto, aunque sea minimizado; el PIN se pide una vez al día
+   Condiciones: el navegador (o la app instalada) debe quedar abierto, aunque sea minimizado; el PIN se pide una vez por semana (los lunes)
    (si cambia el día sin PIN, avisa una vez que la alerta quedó en pausa). */
 const ALE_KEY = "tr_alerta", ALE_PAUSA_KEY = "tr_alerta_pausa", ALE_MS = 60 * 1000, ALE_TAG = "tr-alerta";
 let aleDatos = null, aleHora = null, aleTotal = false, aleTodas = false, aleError = "", aleNuevas = new Set(), aleNoti = null, aleTimer = null;

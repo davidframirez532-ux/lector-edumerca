@@ -602,7 +602,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.6.10 · 28-nov-2026";
+const VERSION = "v2.6.15 · 29-nov-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -1413,12 +1413,21 @@ function csvAjustes(){
 }
 
 /* ---------- Modo administración ---------- */
-/* El PIN se pide una vez al día (no con cada versión): "admin" guarda el día en que se ingresó */
+/* El PIN se pide una vez por semana: el lunes (o el primer día que se abra en la semana) y queda guardado
+   hasta el lunes siguiente. "admin" guarda la semana en que se ingresó, marcada por la fecha de su lunes. */
 function diaHoy(){ const d = new Date(); return "dia " + d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+function semanaDe(d){
+  const l = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7);   // lunes de esa semana
+  return "sem " + l.getFullYear() + "-" + (l.getMonth() + 1) + "-" + l.getDate();
+}
+function semanaHoy(){ return semanaDe(new Date()); }
 function esAdmin(){
   const a = leer("admin");
-  if(a && a[0] === "v"){ guardar("admin", diaHoy()); return true; } // celulares que ya habían entrado con el sistema anterior (guardaba la versión)
-  return a === diaHoy();
+  if(a && a[0] === "v"){ guardar("admin", semanaHoy()); return true; } // celulares que ya habían entrado con el sistema anterior (guardaba la versión)
+  // Celulares que entraron con el PIN diario: si ese día es de esta semana, siguen adentro sin volver a pedirlo
+  const m = /^dia (\d+)-(\d+)-(\d+)$/.exec(a || "");
+  if(m && semanaDe(new Date(+m[1], m[2] - 1, +m[3])) === semanaHoy()){ guardar("admin", semanaHoy()); return true; }
+  return a === semanaHoy();
 }
 /* Pide el PIN en una ventana propia con teclado numérico.
    validar(pin) devuelve true/false o un texto de error; la ventana sigue abierta hasta acertar o cancelar. */
@@ -1472,7 +1481,7 @@ async function entrar(){
   if(pin === null) return;
   claveAdmin = pin;
   guardar("clave_admin", claveAdmin);
-  guardar("admin", diaHoy());
+  guardar("admin", semanaHoy());
   pedirQuien(false);
   // En el PC con la alerta de transferencias activada, después del PIN vuelve a esa pantalla (no al menú)
   if(!(window.abrirAlertaSiPC && window.abrirAlertaSiPC())) irMenu("principal");
@@ -4100,7 +4109,7 @@ function soltarTeclado(){
 window.addEventListener("pageshow", soltarTeclado);
 document.addEventListener("visibilitychange", ()=>{
   if(!document.hidden) soltarTeclado();
-  // Cambió el día con la app abierta: se vuelve a pedir el PIN
+  // Empezó otra semana (llegó el lunes) con la app abierta: se vuelve a pedir el PIN
   if(!document.hidden && leer("admin") && !esAdmin()){ olvidarClave(); guardar("admin", ""); inicio(); }
   if(document.hidden && escaner){
     const enConteo = modoCamara === "conteo";
