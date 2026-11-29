@@ -3271,25 +3271,25 @@ async function ivaVerFactura(a, b){
   }catch(err){ if(w) w.close(); alert("No se pudo abrir la factura: " + err.message); }
   finally{ b.disabled = false; b.textContent = txt; }
 }
-/* Modificar IVA: eliges el IVA y el servidor lo cambia en la ficha del producto en Siigo */
+/* Modificar IVA: pone en la ficha del producto en Siigo el IVA que cobró la factura (no deja poner otro).
+   Si la factura cobró 0%, solo se elige si el producto es excluido o exento. */
 function ivaModificar(a, b){
-  const fac = String(a.iva_factura ?? ""), sii = String(a.iva_siigo ?? "");
-  const pct = v => v === "0X" || v === "0E" ? "0" : v;
-  const ops = [["19", "IVA 19%"], ["5", "IVA 5%"], ["0X", "Excluido (0%)"], ["0E", "Exento (0%)"]].map(([v, t]) => ({
-    t: t + (pct(v) === fac ? " · el de la factura" : ""),
-    sub: pct(v) === sii ? "Es el que tiene hoy en Siigo" : "",
-    fn: async () => {
-      if(!confirm(`¿Cambiar el IVA de ${a.nombre} en Siigo de ${sii}% a ${t}?\n\nEl precio al público queda igual.`)) return;
-      b.disabled = true; b.textContent = "Cambiando…";
-      try{
-        const d = await postAdmin({accion: "iva_producto", codigo: a.codigo, nombre: a.nombre, iva: v});
-        if(kpis){ kpis.alertas_iva = d.alertas_iva || []; kpis.alertas_iva_ignorados = d.alertas_iva_ignorados || kpis.alertas_iva_ignorados || []; }
-        repintarMargenes();
-        alert("✓ " + (d.mensaje || "IVA cambiado en Siigo"));
-      }catch(err){ b.disabled = false; b.textContent = "✏️ Modificar IVA"; alert("No se cambió: " + err.message); }
-    }
-  }));
-  elegir(`IVA de ${a.nombre} (factura ${fac}% · Siigo ${sii}%)`, ops);
+  const fac = String(a.iva_factura ?? "").trim(), sii = String(a.iva_siigo ?? "").trim();
+  const cambiar = async (v, t) => {
+    if(!confirm(`¿Poner en Siigo el IVA de la factura a ${a.nombre}?\n\nSiigo ${sii}% → ${t}\n\nEl precio al público queda igual.`)) return;
+    b.disabled = true; b.textContent = "Cambiando…";
+    try{
+      const d = await postAdmin({accion: "iva_producto", codigo: a.codigo, nombre: a.nombre, iva: v});
+      if(kpis){ kpis.alertas_iva = d.alertas_iva || []; kpis.alertas_iva_ignorados = d.alertas_iva_ignorados || kpis.alertas_iva_ignorados || []; }
+      repintarMargenes();
+      alert("✓ " + (d.mensaje || "IVA cambiado en Siigo"));
+    }catch(err){ b.disabled = false; b.textContent = "✏️ Poner IVA de la factura"; alert("No se cambió: " + err.message); }
+  };
+  if(fac === "19" || fac === "5") return cambiar(fac, "IVA " + fac + "%");
+  if(fac === "0") return elegir(`La factura cobró 0% a ${a.nombre}: ¿cómo queda en Siigo?`, [
+    {t: "Excluido (0%)", sub: "No causa IVA (la mayoría de productos de la canasta básica)", fn: () => cambiar("0X", "Excluido (0%)")},
+    {t: "Exento (0%)", sub: "Gravado a tarifa 0%", fn: () => cambiar("0E", "Exento (0%)")}]);
+  alert(`La factura cobró ${fac || "?"}% de IVA: ese porcentaje no se puede poner desde la app. Revísalo en Siigo.`);
 }
 $("kpiPanel").addEventListener("click", e => {
   const b = e.target.closest("[data-iva-factura], [data-iva-modificar]"); if(!b) return;

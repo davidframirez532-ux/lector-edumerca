@@ -1928,7 +1928,7 @@ function filaAlertaIva(x){
   const btn = (attr, txt) => `<button class="sec chico" ${attr} style="padding:4px 10px;font-size:.8rem;flex:none">${txt}</button>`;
   const botones = !nuevo ? "" : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${
     (x.documento || x.factura || x.pdf) ? btn(`data-iva-factura="${cod}"`, "📄 Ver factura") : ""}${
-    x.estado !== "PRODUCTO NO ENCONTRADO EN SIIGO" ? btn(`data-iva-modificar="${cod}"`, "✏️ Modificar IVA") : ""}${
+    x.estado === "NO COINCIDE" && x.iva_factura !== "" ? btn(`data-iva-modificar="${cod}"`, "✏️ Poner IVA de la factura") : ""}${
     btn(`data-iva-ignorar="${cod}" data-iva-nombre="${nom}"`, "Ignorar")}</div>`;
   return `<div class="fila-dato" style="display:block">
     <div style="display:flex;justify-content:space-between;gap:10px"><span>${nom}<small style="display:block;opacity:.65">${esc(x.estado)}</small></span>
@@ -1965,7 +1965,7 @@ function bloqueAlertas(k){
     `<p class="nota" style="margin:0 0 6px">Última compra comparada contra el promedio del producto (03_costos.gs).</p>` +
     lista(costosAl, x => `<div class="fila-dato"><span>${esc(x.nombre)}<small style="display:block;opacity:.65">${esc(x.alerta)}</small></span><b>${x.costo_ultimo != null ? plata(x.costo_ultimo) : "—"}</b></div>`));
   h += det("IVA e impuestos a revisar", ivaAl.length, "amarillo",
-    `<p class="nota" style="margin:0 0 6px">Compara el IVA cobrado en la última factura de compra contra el que tiene el producto en Siigo. Se revisa cada noche. <b>Modificar IVA</b> lo cambia en Siigo (el precio al público queda igual).</p>` +
+    `<p class="nota" style="margin:0 0 6px">Compara el IVA cobrado en la última factura de compra contra el que tiene el producto en Siigo. Se revisa cada noche. <b>Poner IVA de la factura</b> lo cambia en Siigo al que cobró la factura (el precio al público queda igual).</p>` +
     lista(ivaAl, filaAlertaIva));
   h += alertasCompras(k, det, lista, mas);
   h += `</div>`;
