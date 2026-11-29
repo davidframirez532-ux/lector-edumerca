@@ -1,7 +1,7 @@
 // Service worker: permite instalar la app y abrirla aunque no haya internet.
 // Los precios NO se guardan aquí (los maneja la página con su copia local).
-const CACHE = "lector-edumerca-v86";
-const ARCHIVOS = ["./", "./index.html", "./manifest.webmanifest", "./icono-192.png", "./icono-512.png"];
+const CACHE = "lector-edumerca-v87";
+const ARCHIVOS = ["./", "./index.html", "./manifest.webmanifest", "./icono-192.png", "./icono-512.png", "./icono-nequi.png", "./icono-daviplata.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)));

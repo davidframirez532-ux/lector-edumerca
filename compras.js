@@ -592,9 +592,9 @@ const alertaOn = () => leer(ALE_KEY) === "1";
 const enPantalla = id => { const p = $(id); return !!p && p.classList.contains("activa"); };
 const notifOk = () => "Notification" in window && Notification.permission === "granted";
 /* Una sola ventanita a la vez: la nueva reemplaza a la anterior y el reloj de 1 minuto vuelve a empezar */
-function notificar(titulo, cuerpo){
+function notificar(titulo, cuerpo, icono){
   if(!notifOk()) return;
-  const op = {body: cuerpo, tag: ALE_TAG, icon: "icono-192.png", badge: "icono-192.png", requireInteraction: true, renotify: true};
+  const op = {body: cuerpo, tag: ALE_TAG, icon: icono || "icono-192.png", badge: "icono-192.png", requireInteraction: true, renotify: true};
   clearTimeout(aleTimer);
   try{
     if(aleNoti){ try{ aleNoti.close(); }catch(e){} }
@@ -609,11 +609,14 @@ function notificar(titulo, cuerpo){
   }
 }
 const quienHora = x => (x.quien ? x.quien + " · " : "") + "a las " + x.hora;
+/* Logo de la ventanita según el banco (si no es Nequi ni Daviplata, el de la app) */
+const iconoBanco = b => { const n = String(b || "").toLowerCase();
+  return n.includes("nequi") ? "icono-nequi.png" : n.includes("davi") ? "icono-daviplata.png" : "icono-192.png"; };
 function alertaTr(nuevos){                               // nuevos[0] es la más reciente
   if(!alertaOn() || !nuevos.length) return;
   const x = nuevos[0];
-  notificar("💸 Llegó " + plata(x.valor) + " por " + x.banco,
-    quienHora(x) + (nuevos.length > 1 ? ` · y ${nuevos.length - 1} más` : ""));
+  notificar(String(x.banco || "Transferencia").toUpperCase() + " · " + plata(x.valor),
+    quienHora(x) + (nuevos.length > 1 ? ` · y ${nuevos.length - 1} más` : ""), iconoBanco(x.banco));
   if(!document.hidden && !enPantalla("trAlerta")) cartelTr(nuevos);
 }
 /* Aviso verde grande dentro de la app (si está a la vista en otra pantalla). Tocarlo abre la pantalla de alerta. */
