@@ -602,7 +602,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.6.35 · 29-nov-2026";
+const VERSION = "v2.6.40 · 29-nov-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -1918,6 +1918,23 @@ function alertasCompras(k, det, lista, mas){
     mas(p.n_pendientes, (p.pendientes || []).length));
   return h;
 }
+/* Fila de una alerta de IVA: producto, qué no coincide, de qué factura salió y los botones Ver factura / Modificar IVA / Ignorar.
+   Con el servidor viejo (sin los datos de la factura) solo sale Ignorar, que lo pone compras.js. */
+function filaAlertaIva(x){
+  const cod = esc(x.codigo), nom = esc(x.nombre || "");
+  const fact = [x.proveedor, x.documento && (x.documento + (x.tipo_documento ? " (" + x.tipo_documento + ")" : "")),
+    x.factura && "fact. " + x.factura, x.fecha].filter(Boolean).map(esc).join(" · ");
+  const nuevo = x.iva_factura !== undefined;
+  const btn = (attr, txt) => `<button class="sec chico" ${attr} style="padding:4px 10px;font-size:.8rem;flex:none">${txt}</button>`;
+  const botones = !nuevo ? "" : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${
+    (x.documento || x.factura || x.pdf) ? btn(`data-iva-factura="${cod}"`, "📄 Ver factura") : ""}${
+    x.estado !== "PRODUCTO NO ENCONTRADO EN SIIGO" ? btn(`data-iva-modificar="${cod}"`, "✏️ Modificar IVA") : ""}${
+    btn(`data-iva-ignorar="${cod}" data-iva-nombre="${nom}"`, "Ignorar")}</div>`;
+  return `<div class="fila-dato" style="display:block">
+    <div style="display:flex;justify-content:space-between;gap:10px"><span>${nom}<small style="display:block;opacity:.65">${esc(x.estado)}</small></span>
+    <b style="text-align:right">${esc(x.detalle || "")}</b></div>${
+    fact ? `<small style="display:block;opacity:.75;margin-top:2px">🧾 ${fact}</small>` : ""}${botones}</div>`;
+}
 function bloqueAlertas(k){
   const r = k.reposicion || {}, inv = k.inventario || {};
   const fila = (n, der) => `<div class="fila-dato"><span>${esc(n)}</span><b>${der}</b></div>`;
@@ -1948,8 +1965,8 @@ function bloqueAlertas(k){
     `<p class="nota" style="margin:0 0 6px">Última compra comparada contra el promedio del producto (03_costos.gs).</p>` +
     lista(costosAl, x => `<div class="fila-dato"><span>${esc(x.nombre)}<small style="display:block;opacity:.65">${esc(x.alerta)}</small></span><b>${x.costo_ultimo != null ? plata(x.costo_ultimo) : "—"}</b></div>`));
   h += det("IVA e impuestos a revisar", ivaAl.length, "amarillo",
-    `<p class="nota" style="margin:0 0 6px">Compara el IVA cobrado en las facturas contra el que tiene configurado el producto en Siigo (10_revision_iva.gs). Corre <b>revisarIva()</b> desde el editor para actualizar esta lista.</p>` +
-    lista(ivaAl, x => `<div class="fila-dato"><span>${esc(x.nombre)}<small style="display:block;opacity:.65">${esc(x.estado)}</small></span><b>${esc(x.detalle || "")}</b></div>`));
+    `<p class="nota" style="margin:0 0 6px">Compara el IVA cobrado en la última factura de compra contra el que tiene el producto en Siigo. Se revisa cada noche. <b>Modificar IVA</b> lo cambia en Siigo (el precio al público queda igual).</p>` +
+    lista(ivaAl, filaAlertaIva));
   h += alertasCompras(k, det, lista, mas);
   h += `</div>`;
   if(inv.valor_costo != null){

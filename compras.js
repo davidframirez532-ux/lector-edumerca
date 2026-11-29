@@ -3234,6 +3234,7 @@ function pintarIgnorarIva(){
   });
   const sinFila = [];
   alertas.forEach(a => {
+    if(a.codigo && panel.querySelector(`[data-iva-ignorar="${CSS.escape(String(a.codigo))}"]`)) return;   // ya trae sus botones
     const el = filas.find(x => (a.codigo && x.textContent.includes(String(a.codigo))) || (a.nombre && x.textContent.includes(a.nombre)));
     if(el){ el.style.display = el.style.display || "flex"; el.style.alignItems = "center"; el.insertAdjacentHTML("beforeend", boton(a)); }
     else sinFila.push(a);
@@ -3255,6 +3256,48 @@ function pintarIgnorarIva(){
   if(cont) cont.insertAdjacentHTML("beforeend", h);
   else panel.insertAdjacentHTML("beforeend", `<div class="bloque"><h3>Revisión de IVA</h3>${h}</div>`);
 }
+/* Ver factura: el PDF de la compra que generó la alerta (la ventana se abre ya para que el celular no la bloquee) */
+async function ivaVerFactura(a, b){
+  if(a.pdf){ window.open(a.pdf, "_blank"); return; }
+  const w = window.open("", "_blank");
+  b.disabled = true; const txt = b.textContent; b.textContent = "Buscando…";
+  try{
+    const d = await postAdmin({accion: "iva_factura", codigo: a.codigo, documento: a.documento, factura: a.factura, nit: a.nit});
+    const url = d.url || d.correo;
+    if(!url){ if(w) w.close(); alert(d.mensaje || "No encontré la factura"); return; }
+    if(!d.url) alert((d.mensaje || "No encontré el PDF") + ". Te abro la búsqueda en el correo.");
+    if(d.url) a.pdf = d.url;
+    if(w) w.location.href = url; else window.open(url, "_blank");
+  }catch(err){ if(w) w.close(); alert("No se pudo abrir la factura: " + err.message); }
+  finally{ b.disabled = false; b.textContent = txt; }
+}
+/* Modificar IVA: eliges el IVA y el servidor lo cambia en la ficha del producto en Siigo */
+function ivaModificar(a, b){
+  const fac = String(a.iva_factura ?? ""), sii = String(a.iva_siigo ?? "");
+  const pct = v => v === "0X" || v === "0E" ? "0" : v;
+  const ops = [["19", "IVA 19%"], ["5", "IVA 5%"], ["0X", "Excluido (0%)"], ["0E", "Exento (0%)"]].map(([v, t]) => ({
+    t: t + (pct(v) === fac ? " · el de la factura" : ""),
+    sub: pct(v) === sii ? "Es el que tiene hoy en Siigo" : "",
+    fn: async () => {
+      if(!confirm(`¿Cambiar el IVA de ${a.nombre} en Siigo de ${sii}% a ${t}?\n\nEl precio al público queda igual.`)) return;
+      b.disabled = true; b.textContent = "Cambiando…";
+      try{
+        const d = await postAdmin({accion: "iva_producto", codigo: a.codigo, nombre: a.nombre, iva: v});
+        if(kpis){ kpis.alertas_iva = d.alertas_iva || []; kpis.alertas_iva_ignorados = d.alertas_iva_ignorados || kpis.alertas_iva_ignorados || []; }
+        repintarMargenes();
+        alert("✓ " + (d.mensaje || "IVA cambiado en Siigo"));
+      }catch(err){ b.disabled = false; b.textContent = "✏️ Modificar IVA"; alert("No se cambió: " + err.message); }
+    }
+  }));
+  elegir(`IVA de ${a.nombre} (factura ${fac}% · Siigo ${sii}%)`, ops);
+}
+$("kpiPanel").addEventListener("click", e => {
+  const b = e.target.closest("[data-iva-factura], [data-iva-modificar]"); if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const cod = b.dataset.ivaFactura || b.dataset.ivaModificar;
+  const a = ((kpis || {}).alertas_iva || []).find(x => String(x.codigo) === cod); if(!a) return;
+  if(b.dataset.ivaFactura) ivaVerFactura(a, b); else ivaModificar(a, b);
+});
 $("kpiPanel").addEventListener("click", async e => {
   const b = e.target.closest("[data-iva-ignorar], [data-iva-reactivar]"); if(!b) return;
   e.preventDefault(); e.stopPropagation();
