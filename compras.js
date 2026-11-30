@@ -1815,12 +1815,32 @@ async function armarMezcla(l){
     (cantFac !== 1 ? ` · en total: ${ps.map(x => num(x.porUnidad * cantFac)).join(" + ")}` : "");
   // l.partes trae el total que entra a Siigo: se pasa a unidades por cada unidad de la factura
   const partes = (l.partes || []).map(x => ({codigo: x.codigo, nombre: x.nombre, porUnidad: (Number(x.cantidad) || 0) / cantFac}));
+  let listo = false;
   if(partes.length){
-    const seguir = await preguntar("Reparto actual: " + resumenDe(partes),
-      [["Empezar de nuevo", "Se borran los productos actuales", "nuevo"], ["Agregar otro producto", "", "agregar"]]);
+    // Si la línea tiene reparto variable, lo primero es poder seguir así (poner las cantidades de esta factura)
+    const ops = l.reparto_variable ? [["📏 Seguir como variable: poner las cantidades", "Las cantidades de esta factura, como siempre", "variable"]] : [];
+    ops.push(["✏️ Cambiar las cantidades", "Los mismos productos" + (l.reparto_variable ? ", pasa a reparto fijo" : ""), "cantidades"],
+      ["+ Agregar otro producto", "", "agregar"], ["Empezar de nuevo", "Se borran los productos actuales", "nuevo"]);
+    const seguir = await preguntar((l.reparto_variable ? "Reparto variable actual: " : "Reparto actual: ") + resumenDe(partes), ops);
+    if(!seguir) return;
+    if(seguir === "variable") return armarRepartoVariable(l, false, true);
     if(seguir === "nuevo") partes.length = 0;
+    if(seguir === "cantidades"){
+      const r = await pedirForm("¿Cuántas unidades de cada producto trae CADA unidad de la factura? · deja vacío para quitarlo",
+        partes.map((x, i) => ({id: "p" + i, label: x.nombre, valor: String(Math.round(x.porUnidad * 10000) / 10000), inputmode: "decimal",
+          validar: v => Number(String(v || "0").replace(",", ".")) >= 0 || "No puede ser negativo"})), "Seguir");
+      if(!r) return;
+      const quedan = partes.map((x, i) => ({...x, porUnidad: Number(String(r["p" + i] || "0").replace(",", ".")) || 0})).filter(x => x.porUnidad > 0);
+      partes.length = 0; partes.push(...quedan);
+      if(partes.length >= 2){
+        const sig = await preguntar(resumenDe(partes), [["✓ Guardar reparto", "Temporal: se borra a medianoche. El costo se reparte según el precio de venta", "guardar"],
+          ["+ Agregar otro producto", "", "otro"]]);
+        if(!sig) return;
+        listo = sig === "guardar";
+      }
+    }
   }
-  while(true){
+  while(!listo){
     const p = await elegirProducto(partes.length ? `Producto ${partes.length + 1}` : "Primer producto del reparto", [], l.desc);
     if(!p) return;
     // El mismo producto no puede ir dos veces en el reparto: se cambia su cantidad o se elige otro
@@ -1884,17 +1904,17 @@ async function elegirPartesVariable(l, partes){
 }
 /* Reparto variable (13: REPARTO VARIABLE): los mismos productos con cantidades distintas en cada factura
    (guantes por tallas). Se escribe cuántas llegaron de cada uno en total; para cambiar los productos, "Repartir". */
-async function armarRepartoVariable(l, nuevo){
+async function armarRepartoVariable(l, nuevo, directo){
   const cantFac = Number(l.cant) || 1;
   let partes = (!nuevo && l.partes || []).map(x => ({codigo: x.codigo, nombre: x.nombre, cantidad: x.cantidad}));
-  if(partes.length){
+  if(partes.length && !directo){
     const q = await preguntar("Productos: " + partes.map(x => x.nombre).join(" / "), [
       ["✓ Poner las cantidades", "", "ok"], ["+ Agregar otro producto", "Uno que no está en la lista", "agregar"],
       ["Elegir los productos de nuevo", "Se borran los actuales", "nuevo"]]);
     if(!q) return;
     if(q === "nuevo") partes = [];
     if(q !== "ok") partes = await elegirPartesVariable(l, partes);
-  }else partes = await elegirPartesVariable(l, partes);
+  }else if(!partes.length) partes = await elegirPartesVariable(l, partes);
   if(!partes || !partes.length) return;
   // Los productos anteriores salen como opciones; las cantidades van en blanco (cambian en cada factura). Deja vacío lo que no llegó.
   const yaRepartida = !nuevo && l.destino === "MEZCLA" && l.precio !== undefined;
@@ -1975,11 +1995,12 @@ $("cpDetPanel").addEventListener("click", async e => {
   }}];
   // Orden: asociar · repartir fijo · repartir variable · (volver a un solo producto) · producto nuevo · ignorar
   ops.push({t: "🔀 Repartir en varios productos (fijo)", sub: l.destino === "MEZCLA" && !l.reparto_variable ? "Ahora: " + l.nombre :
-    "Siempre los mismos productos y cantidades (ej. caja con 6 de un sabor y 6 de otro)", fn: () => armarMezcla(l)});
+    l.reparto_variable ? "Pasar el reparto variable a fijo: siempre los mismos productos y cantidades" :
+    "Siempre los mismos productos y cantidades (ej. caja con 6 de un sabor y 6 de otro)", fn: () => setTimeout(() => armarMezcla(l), 60)});
   ops.push({t: "📏 Repartir cantidad total (variable)", sub: l.reparto_variable
       ? (l.precio !== undefined ? "Ahora: " + l.nombre : "Pon cuáles productos llegaron y cuántos de cada uno")
       : "Los productos y las cantidades cambian en cada factura (ej. guantes por tallas: hoy 5 S + 5 M, mañana 5 S + 5 M + 5 L)",
-    fn: () => setTimeout(() => armarRepartoVariable(l, !l.reparto_variable), 60)});
+    fn: () => setTimeout(() => armarRepartoVariable(l, !l.reparto_variable && l.destino !== "MEZCLA"), 60)});
   if(l.destino === "GASTO" || l.destino === "MEZCLA") ops.push({t: "↩ Volver a un solo producto", sub: "Usa la asociación de Productos_proveedor", fn: async () => {
     const d = await conEspera("Guardando…", () => postAdmin({accion: "compra_destino", id: sel.id, linea: l.clave, destino: "INVENTARIO"}));
     if(d) reemplazar(d.factura);
