@@ -2001,9 +2001,14 @@ $("cpDetPanel").addEventListener("click", async e => {
       ? (l.precio !== undefined ? "Ahora: " + l.nombre : "Pon cuáles productos llegaron y cuántos de cada uno")
       : "Los productos y las cantidades cambian en cada factura (ej. guantes por tallas: hoy 5 S + 5 M, mañana 5 S + 5 M + 5 L)",
     fn: () => setTimeout(() => armarRepartoVariable(l, !l.reparto_variable && l.destino !== "MEZCLA"), 60)});
-  if(l.destino === "GASTO" || l.destino === "MEZCLA") ops.push({t: "↩ Volver a un solo producto", sub: "Usa la asociación de Productos_proveedor", fn: async () => {
-    if(l.destino === "MEZCLA" && !confirm(`¿Quitar el reparto (${(l.partes || []).map(x => num(x.cantidad) + " × " + x.nombre).join(" + ") || l.nombre}) ` +
-      "y dejar la línea como un solo producto?")) return;
+  if(l.destino === "GASTO" || l.destino === "MEZCLA") ops.push({t: "↩ Volver a un solo producto",
+    sub: l.destino === "MEZCLA" ? "Quita el reparto y eliges el producto" : "Usa la asociación de Productos_proveedor", fn: async () => {
+    if(l.destino === "MEZCLA"){
+      // Quitar el reparto y escoger el producto: al asociarlo, el servidor deja de tratar la línea como reparto
+      if(!confirm(`¿Quitar el reparto (${(l.partes || []).map(x => num(x.cantidad) + " × " + x.nombre).join(" + ") || l.nombre}) ` +
+        "y dejar la línea como un solo producto?\n\nDespués eliges cuál producto es.")) return;
+      return setTimeout(() => ops[0].fn(), 60);
+    }
     const d = await conEspera("Guardando…", () => postAdmin({accion: "compra_destino", id: sel.id, linea: l.clave, destino: "INVENTARIO"}));
     if(d) reemplazar(d.factura);
   }});
