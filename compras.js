@@ -2002,6 +2002,8 @@ $("cpDetPanel").addEventListener("click", async e => {
       : "Los productos y las cantidades cambian en cada factura (ej. guantes por tallas: hoy 5 S + 5 M, mañana 5 S + 5 M + 5 L)",
     fn: () => setTimeout(() => armarRepartoVariable(l, !l.reparto_variable && l.destino !== "MEZCLA"), 60)});
   if(l.destino === "GASTO" || l.destino === "MEZCLA") ops.push({t: "↩ Volver a un solo producto", sub: "Usa la asociación de Productos_proveedor", fn: async () => {
+    if(l.destino === "MEZCLA" && !confirm(`¿Quitar el reparto (${(l.partes || []).map(x => num(x.cantidad) + " × " + x.nombre).join(" + ") || l.nombre}) ` +
+      "y dejar la línea como un solo producto?")) return;
     const d = await conEspera("Guardando…", () => postAdmin({accion: "compra_destino", id: sel.id, linea: l.clave, destino: "INVENTARIO"}));
     if(d) reemplazar(d.factura);
   }});
