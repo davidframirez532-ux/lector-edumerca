@@ -602,7 +602,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.6.75 · 1-dic-2026";
+const VERSION = "v2.6.80 · 1-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -1994,7 +1994,24 @@ function detalleCostoAl(x){
   else if(costo != null) partes.push(`costo <b>${plata(costo)}</b> sin IVA`);
   if(mp != null) partes.push(`<b style="color:${perdida ? "#ff9a86" : "inherit"}">${perdida ? "pierde " + plata(-mp) : "deja " + plata(mp)} por unidad${
     pct != null ? ` (${num(pct)}%)` : ""}</b>`);
-  return `<small style="display:block;font-size:.85rem;margin-top:2px">${partes.join(" · ")}</small>`;
+  // Costo subió / bajó: la compra anterior contra la última (con IVA e impuestos si ya vienen los dos)
+  let cmp = "";
+  const ant = n(x.costo_anterior), antTot = n(x.costo_total_anterior);
+  if(/^costo (subió|bajó)/.test(x.alerta || "") && ant != null && costo != null){
+    const conTot = antTot != null && total != null, a = conTot ? antTot : ant, u = conTot ? total : costo;
+    const dif = u - a, sube = dif > 0;
+    const caja = (t, v, sub) => `<span style="flex:1;min-width:0;background:rgba(255,255,255,.07);border-radius:8px;padding:5px 8px">
+      <span style="display:block;font-size:.72rem;opacity:.7">${t}</span><b style="font-size:1rem">${plata(v)}</b>
+      <span style="display:block;font-size:.72rem;opacity:.7">${sub}</span></span>`;
+    cmp = `<span style="display:flex;align-items:stretch;gap:6px;margin-top:6px">
+      ${caja("Compra anterior", a, [x.fecha_anterior ? dmy(x.fecha_anterior) : "", x.doc_anterior || "", x.proveedor_anterior || ""].filter(Boolean).map(esc).join(" · "))}
+      <span style="opacity:.6;align-self:center">→</span>
+      ${caja("Última compra", u, [x.fecha ? dmy(x.fecha) : "", x.doc || ""].filter(Boolean).map(esc).join(" · "))}</span>
+      <small style="display:block;font-size:.85rem;margin-top:4px"><b style="color:${sube ? "#ff9a86" : "#7ddc9a"}">${sube ? "Subió" : "Bajó"} ${plata(Math.abs(dif))} por unidad (${
+        sube ? "+" : "-"}${num(Math.round(Math.abs(dif) / a * 1000) / 10)}%)</b> · ${conTot ? "con IVA e impuestos" : "sin IVA"}</small>`;
+    partes.splice(partes.findIndex(t => /^costo/.test(t)), 1);   // el costo ya va en la comparación
+  }
+  return cmp + `<small style="display:block;font-size:.85rem;margin-top:2px">${partes.join(" · ")}</small>`;
 }
 function bloqueDetalle(det, dia, necesario){
   const cats = det.por_categoria || [], top = det.top_productos || [], horas = det.por_hora || [];
