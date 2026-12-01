@@ -602,7 +602,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.6.70 · 1-dic-2026";
+const VERSION = "v2.6.75 · 1-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -1963,8 +1963,8 @@ function bloqueAlertas(k){
     lista(inv.sin_movimiento, x => fila(x.nombre, `${num(x.stock)} und · ${esc(x.ultima_venta)}`)) + mas(inv.n_sin_movimiento, (inv.sin_movimiento || []).length));
   const costosAl = k.alertas_costos || [], ivaAl = k.alertas_iva || [];
   h += det("Costo fuera de lo normal", costosAl.length, "amarillo",
-    `<p class="nota" style="margin:0 0 6px">Última compra comparada contra el promedio del producto (03_costos.gs).</p>` +
-    lista(costosAl, x => `<div class="fila-dato"><span>${esc(x.nombre)}<small style="display:block;opacity:.65">${esc(x.alerta)}</small>${detalleCostoAl(x)}</span><b>${x.costo_ultimo != null ? plata(x.costo_ultimo) : "—"}</b></div>`));
+    `<p class="nota" style="margin:0 0 6px">Última compra comparada contra el promedio del producto. Los costos van <b>sin IVA</b> (el IVA de la compra se descuenta) y se comparan con el precio de venta sin IVA.</p>` +
+    lista(costosAl, x => `<div class="fila-dato"><span>${esc(x.nombre)}<small style="display:block;opacity:.65">${esc(x.alerta)}</small>${detalleCostoAl(x)}</span><b>${x.costo_ultimo != null ? plata(x.costo_ultimo) + `<small style="display:block;font-weight:400;font-size:.75rem;opacity:.7;text-align:right">costo sin IVA</small>` : "—"}</b></div>`));
   h += det("IVA e impuestos a revisar", ivaAl.length, "amarillo",
     `<p class="nota" style="margin:0 0 6px">Compara el IVA cobrado en la última factura de compra contra el que tiene el producto en Siigo. Se revisa cada noche. <b>Poner IVA de la factura</b> lo cambia en Siigo al que cobró la factura (el precio al público queda igual).</p>` +
     lista(ivaAl, filaAlertaIva));
@@ -1988,8 +1988,8 @@ function detalleCostoAl(x){
   if(precio == null && mp == null) return "";
   const perdida = mp != null && mp < 0;
   const partes = [];
-  if(precio != null) partes.push(`Se vende a <b>${plata(precio)}</b>${sinIva != null && sinIva !== precio ? ` (${plata(sinIva)} sin IVA)` : ""}`);
-  if(costo != null) partes.push(`costo ${plata(costo)}`);
+  if(precio != null) partes.push(`Se vende a <b>${plata(precio)}</b> con IVA${sinIva != null && sinIva !== precio ? ` (${plata(sinIva)} sin IVA)` : ""}`);
+  if(costo != null) partes.push(`costo <b>${plata(costo)}</b> sin IVA`);
   if(mp != null) partes.push(`<b style="color:${perdida ? "#ff9a86" : "inherit"}">${perdida ? "pierde " + plata(-mp) : "deja " + plata(mp)} por unidad${
     pct != null ? ` (${num(pct)}%)` : ""}</b>`);
   return `<small style="display:block;font-size:.85rem;margin-top:2px">${partes.join(" · ")}</small>`;
