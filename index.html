@@ -602,7 +602,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.6.60 · 1-dic-2026";
+const VERSION = "v2.6.65 · 1-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -709,7 +709,8 @@ function cargarEnMapa(lista){
     const barras = String(it.barras||"").split(/[,;\s]+/).filter(Boolean);
     const item = {n:it.nombre, p:Number(it.precio), c:String(it.codigo||""), cat:it.categoria||"",
                   q:(it.cantidad === null || it.cantidad === undefined) ? null : Number(it.cantidad),
-                  b:barras[0] || String(it.codigo||"")};
+                  b:barras[0] || String(it.codigo||""),
+                  iva:(it.iva === null || it.iva === undefined || it.iva === "" || !isFinite(Number(it.iva))) ? null : Number(it.iva)};
     barras.forEach(b=>catalogo.set(b.replace(/^0+/,""), item));
     if(item.c) catalogo.set("#"+item.c, item);
     productos.push(item);
@@ -3173,9 +3174,10 @@ function pintarProducto(){
   const cp = datosCompraDe(it);
   const pm = provPorNit();
   const u = ultimoDe(it);
-  // IVA: el del producto con compras; si no tiene compras, el del catálogo completo (iva_catalogo); null = no se sabe
+  // IVA: el de la lista de precios; si no viene, el del producto con compras; si no tiene compras, el del catálogo completo (iva_catalogo); null = no se sabe
   const ivaCat = (cmDatos && cmDatos.iva_catalogo) || {}, codIva = c => String(c || "").trim().replace(/\.0+$/, "").replace(/^0+(?=\d)/, "");
-  const ivaN = cp ? Number(cp.iva) || 0 : [it.c, it.b].map(codIva).filter(c => c && ivaCat[c] != null).map(c => Number(ivaCat[c]) || 0)[0] ?? null;
+  const ivaN = it.iva != null ? it.iva    // viene con la lista de precios (servidor v183+)
+    : cp ? Number(cp.iva) || 0 : [it.c, it.b].map(codIva).filter(c => c && ivaCat[c] != null).map(c => Number(ivaCat[c]) || 0)[0] ?? null;
   const iva = ivaN || 0;
   const psi = it.p ? it.p / (1 + iva / 100) : 0;
   const ivaTxt = ivaN == null ? (cmDatos || prodError ? "IVA: sin dato" : "IVA: cargando…") : iva ? `IVA ${num(iva)}% · sin IVA ${plata(psi)}` : "Sin IVA (excluido)";
