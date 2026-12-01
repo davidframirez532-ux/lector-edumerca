@@ -602,7 +602,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.6.65 · 1-dic-2026";
+const VERSION = "v2.6.70 · 1-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -3162,13 +3162,18 @@ async function abrirProducto(it){
   pintarProducto();
   ir("producto");
   $("prodFicha").scrollTop = 0;
-  if(!cmDatos || !datosCompraDe(it)){
+  // Se vuelven a pedir si no hay, si el producto no aparece o si la copia del celular tiene más de 6 horas
+  const viejos = !cmDatos || !cmDatos.generado || Date.now() - new Date(String(cmDatos.generado).replace(" ", "T")).getTime() > 6 * 36e5;
+  if(!cmDatos || !datosCompraDe(it) || viejos){
+    prodError = ""; prodCargando = true;
+    if(cmDatos) pintarProducto();
     try{ cmDatos = await postApp({accion:"compras_datos"}); guardar("compras_datos", JSON.stringify(cmDatos)); }
     catch(e){ prodError = e.message; }
+    prodCargando = false;
     if($("producto").classList.contains("activa") && prodSel === it) pintarProducto();
   }
 }
-let prodError = "";
+let prodError = "", prodCargando = false;
 function pintarProducto(){
   const it = prodSel; if(!it) return;
   const cp = datosCompraDe(it);
@@ -3194,7 +3199,8 @@ function pintarProducto(){
     !!(pm[a.nit] && pm[a.nit].inactivo) - !!(pm[b.nit] && pm[b.nit].inactivo)) : [];
   h += `<div class="bloque"><h3>Proveedores <small>costo sin IVA</small></h3>`;
   if(!cmDatos) h += `<p class="nota" style="margin:0">${prodError ? "No se pudo cargar: " + esc(prodError) : "Cargando…"}</p>`;
-  else if(!provsProd.length) h += `<p class="nota" style="margin:0">Todavía no hay compras registradas de este producto, así que no se sabe a quién se le compra. Aparece al importar su factura de compra en Siigo.</p>`;
+  else if(!provsProd.length) h += `<p class="nota" style="margin:0">${prodCargando ? "Buscando compras…" : prodError ? "No se pudo actualizar: " + esc(prodError)
+    : "Todavía no hay compras registradas de este producto, así que no se sabe a quién se le compra. Aparece al importar su factura de compra en Siigo."}</p>`;
   else h += provsProd.map((x, i) => {
     const pv = pm[x.nit] || {nombre: x.nit};
     const margen = x.costo && psi ? Math.round((psi - x.costo) / psi * 1000) / 10 : null;
@@ -3205,6 +3211,8 @@ function pintarProducto(){
           pv.dias_visita ? " · pedido " + esc(pv.dias_visita) : ""}</small></span>
       <span class="pre">${x.costo ? plata(x.costo) : "—"}<small>›</small></span></button>`;
   }).join("");
+  if(cmDatos) h += `<p class="nota" style="margin:8px 0 0;opacity:.7">${prodCargando ? "Actualizando compras…" : prodError && provsProd.length
+    ? "No se pudo actualizar: " + esc(prodError) + ". " : ""}${!prodCargando && cmDatos.generado ? "Compras al " + esc(fechaHora(String(cmDatos.generado).replace(" ", "T"))) : ""}</p>`;
   h += `</div>`;
   $("prodFicha").innerHTML = h;
 }
