@@ -3161,6 +3161,7 @@ function abrirMargen(tipo, i){
     ${!fx ? `<p class="nota" style="margin:6px 0 0">No encontré el factor en Productos_proveedor para este producto (compra subida a mano o sin asociar).</p>`
       : fx !== "1" && x.cant_factura != null && Number(x.cant_factura) === Number(fx) ? `<p class="nota" style="margin:6px 0 0;color:#ffd23f;opacity:1">⚠ El factor es igual a la cantidad de la factura: revisa si quedó mal puesto.</p>` : ""}
     <p class="mr-sec">Costo y precio por unidad</p><div class="mr-g">
+      ${x.costo_total != null && x.costo_total !== "" ? d("Costo total (con IVA e impuestos)", p(x.costo_total), true, "#8fc9ff") : ""}
       ${d("Último costo (sin IVA)", p(x.costo_ultimo))}
       ${d("Costo promedio (sin IVA)", p(x.costo_promedio))}
       ${d("Precio de venta", p(x.precio))}
