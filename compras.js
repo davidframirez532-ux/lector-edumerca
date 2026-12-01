@@ -2925,7 +2925,7 @@ const GRUPOS_ALERTAS = [
   ["margenes", "💲 Márgenes", /^Márgenes/i],
   ["desarmes", "✂ Desarmes", /desarmes/i],
   ["iva", "🧾 IVA e impuestos", /IVA|ajuste de impuestos/i],
-  ["costos", "📈 Costos", /Costo fuera de lo normal|Alertas de costo/i],
+  ["costos", "📈 Costos", /Costo fuera de lo normal|Vende a pérdida|Alertas de costo/i],
   ["pagos", "💳 Pagos a proveedores", /recibo en Siigo|vencidas sin pagar|Pagos parciales/i],
   ["facturas", "📄 Facturas y Siigo", /Facturas del correo|diferencia contra Siigo|Notas crédito|sin factura en el correo|movido el stock/i],
   ["proveedor", "🔗 Productos de proveedor", /registrado como varios|producto equivocado|Código Siigo que no existe|Productos de proveedor/i],
