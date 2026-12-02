@@ -115,6 +115,14 @@
   .item .pre small{display:block;font-family:"Barlow",sans-serif;font-weight:600;font-size:.8rem;color:var(--papel);opacity:.7}
   .item .pre .mas{color:var(--azul)} .item .pre .menos{color:var(--rojo)}
   .item:has(.borrar){grid-template-columns:auto minmax(0,1fr) auto auto}
+  .item.item-al{grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding:11px 0}
+  .item.item-al:last-child{border-bottom:0}
+  .item-al .nom{font-size:.95rem}
+  .item-al .nom small{font-size:.8rem;margin-top:3px;opacity:.75;line-height:1.3}
+  .item-al .nom .prov{display:block;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:uppercase;font-size:.75rem;margin-top:1px}
+  .item-al .pre{font-size:1.2rem;line-height:1.1;color:#8fc9ff}
+  .item-al .pre small{font-size:.7rem;font-weight:500;margin-top:1px}
+  .item-al .flecha{font-size:1.3rem;opacity:.45;line-height:1}
   .item .borrar{color:var(--rojo);font-size:1.25rem;padding:6px 4px 6px 12px;line-height:1}
   .vacio{opacity:.7;text-align:center;padding:30px 10px;font-size:1.05rem;line-height:1.5}
   .menu{display:flex;flex-direction:column;gap:14px;justify-content:center;flex:1}
@@ -602,7 +610,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.6.95 · 2-dic-2026";
+const VERSION = "v2.7.00 · 2-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -1980,13 +1988,13 @@ function bloqueAlertas(k){
   const filaCostoAl = x => {
     const mp = x.margen_pesos != null && isFinite(Number(x.margen_pesos)) ? Number(x.margen_pesos) : null;
     const der = esPerdida(x) && mp != null && mp < 0
-      ? `<span style="color:#ff9a86">−${plata(-mp)}</span><small style="display:block;font-weight:400;font-size:.72rem;opacity:.7">por unidad</small>`
-      : x.costo_total != null ? plata(x.costo_total) + `<small style="display:block;font-weight:400;font-size:.72rem;opacity:.7">costo total</small>`
-      : x.costo_ultimo != null ? plata(x.costo_ultimo) + `<small style="display:block;font-weight:400;font-size:.72rem;opacity:.7">sin IVA</small>` : "—";
-    return `<button class="item" data-ca-abrir="${esc(String(x.codigo))}" style="width:100%;text-align:left">
-      <span class="nom" style="font-size:1rem">${esc(x.nombre)}<small style="display:block;font-size:.85rem;margin-top:2px;opacity:.8">${esc(x.alerta)}${
-        x.reparto ? " · 🔀 viene en pack" : ""}${x.doc ? ` · <b style="color:#8fc9ff">${esc(x.doc)}</b>` : ""}${x.proveedor ? " · " + esc(x.proveedor) : ""}</small></span>
-      <span class="pre" style="font-size:1.05rem;text-align:right">${der}</span><small style="opacity:.6;margin-left:4px">›</small></button>`;
+      ? `<span style="color:#ff9a86">−${plata(-mp)}</span><small>por unidad</small>`
+      : x.costo_total != null ? plata(x.costo_total) + `<small>costo total</small>`
+      : x.costo_ultimo != null ? plata(x.costo_ultimo) + `<small>sin IVA</small>` : "—";
+    return `<button class="item item-al" data-ca-abrir="${esc(String(x.codigo))}">
+      <span class="nom">${esc(x.nombre)}<small>${esc(x.alerta)}${
+        x.reparto ? " · 🔀 viene en pack" : ""}${x.doc ? ` · <b style="color:#8fc9ff">${esc(x.doc)}</b>` : ""}${x.proveedor ? `<span class="prov">${esc(x.proveedor)}</span>` : ""}</small></span>
+      <span class="pre">${der}</span><span class="flecha">›</span></button>`;
   };
   h += det("Vende a pérdida", perdidaAl.length, "",
     `<p class="nota" style="margin:0 0 6px">El precio de venta ya no cubre lo que cuesta. La pérdida por unidad se calcula sin IVA en los dos lados, porque el IVA de la compra se descuenta. Toca un producto para ver cómo quedó en Siigo, si viene en un pack, la factura y el PDF.</p>` +
