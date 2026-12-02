@@ -3022,6 +3022,24 @@ $("kpiPanel").addEventListener("click", async e => {
     window.pintarKpis();
   }catch(err){ b.disabled = false; b.textContent = reactivar ? "Reactivar" : "Ignorar"; alert("No se guardó: " + err.message); }
 });
+/* Producto del proveedor que entró como productos distintos en Siigo (13): Ignorar hasta que entre otra compra, o Reactivar */
+$("kpiPanel").addEventListener("click", async e => {
+  const b = e.target.closest("[data-ppc-ignorar], [data-ppc-reactivar]"); if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const p = (((kpis || {}).alertas_compras) || {}).productos || {};
+  const reactivar = b.dataset.ppcReactivar !== undefined;
+  const x = reactivar ? (p.conflictos_ignorados || [])[Number(b.dataset.ppcReactivar)] : (p.conflictos || [])[Number(b.dataset.ppcIgnorar)];
+  if(!x || !x.clave) return;
+  if(!confirm(reactivar ? `¿Volver a alertar "${x.descripcion}"?`
+    : `¿Ignorar el conflicto de "${x.descripcion}"?\n\nDeja de alertar hasta que entre otra compra de este producto en Siigo. ` +
+      `Las facturas nuevas con este producto se asocian a mano en la app.`)) return;
+  b.disabled = true; b.textContent = "…";
+  try{
+    const d = await postAdmin({accion: "pp_conflicto_ignorar", linea: x.clave, reactivar});
+    if(d.productos && kpis && kpis.alertas_compras) kpis.alertas_compras.productos = d.productos;
+    window.pintarKpis();
+  }catch(err){ b.disabled = false; b.textContent = reactivar ? "Reactivar" : "Ignorar"; alert("No se guardó: " + err.message); }
+});
 /* Alertas de costo (costos fuera de lo normal, vende a pérdida…): debajo de cada producto, la compra de Siigo
    que dejó el último costo (azul), la factura del proveedor y el botón Ver PDF. */
 function pintarFacturaCostos(){

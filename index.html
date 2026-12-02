@@ -1903,10 +1903,21 @@ function alertasCompras(k, det, lista, mas){
   h += det("Compras en Siigo sin factura en el correo", c.n_sin_correo || 0, "gris", nC +
     lista(c.sin_correo, x => dos(x.doc || "Compra", "fac. " + x.numero + (x.fecha ? " · " + x.fecha : ""), plata(x.total))) +
     mas(c.n_sin_correo, (c.sin_correo || []).length));
+  // Botón Ignorar / Reactivar (lo maneja compras.js). Con el servidor viejo (sin clave) no sale el botón.
+  const filaConf = (x, i, ign) => {
+    const sub = (x.proveedor || "") + (x.revisar ? " · " + x.revisar : "") + (ign && x.ignorado ? " · ignorado " + x.ignorado + (x.quien ? " por " + x.quien : "") : "");
+    return !x.clave ? dos(x.descripcion, sub) :
+      `<div class="fila-dato" style="display:flex;align-items:center"><span style="flex:1;min-width:0">${esc(x.descripcion)}<small style="display:block;opacity:.65">${esc(sub)}</small></span>
+        <button class="sec chico" ${ign ? "data-ppc-reactivar" : "data-ppc-ignorar"}="${i}" style="margin-left:8px;padding:3px 10px;font-size:.8rem;flex:none">${ign ? "Reactivar" : "Ignorar"}</button></div>`;
+  };
   h += det("Producto registrado como varios en Siigo", p.n_conflictos || 0, "", nP +
-    `<p class="nota" style="margin:0 0 6px">El mismo producto del proveedor entró como productos distintos en tus compras. Elige el correcto en la hoja (Código Siigo) y corrige las compras.</p>` +
-    lista(p.conflictos, x => dos(x.descripcion, (x.proveedor || "") + (x.revisar ? " · revisar: " + x.revisar : ""))) +
+    `<p class="nota" style="margin:0 0 6px">El mismo producto del proveedor entró como productos distintos en tus compras. Revisa esas compras en Siigo (en el editor, <b>ppDiagConflictos()</b> las muestra línea por línea). Si están bien, tócale <b>Ignorar</b>: vuelve a salir solo si entra otra compra de ese producto.</p>` +
+    lista(p.conflictos, (x, i) => filaConf(x, i, false)) +
     mas(p.n_conflictos, (p.conflictos || []).length));
+  const pIgn = p.conflictos_ignorados || [];
+  if(pIgn.length) h += det("Productos en conflicto ignorados", pIgn.length, "gris",
+    `<p class="nota" style="margin:0 0 6px">No alertan hasta que entre otra compra de ese producto.</p>` +
+    pIgn.map((x, i) => filaConf(x, i, true)).join(""));
   h += det("Compras con el producto equivocado", p.n_manual_compra || 0, "amarillo", nP +
     lista(p.manual_compra, x => dos(x.descripcion, `debe ser ${x.nombre_siigo || "—"} · revisar: ${x.revisar || "—"}`)) +
     mas(p.n_manual_compra, (p.manual_compra || []).length));
