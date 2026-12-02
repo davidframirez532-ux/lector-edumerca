@@ -3,7 +3,7 @@
    $, ir, irMenu, postAdmin, elegir, pedirForm, esc, plata, num, fechaTxt, normal, productos. */
 (function(){
 "use strict";
-const COMPRAS_VERSION = "compras v81";
+const COMPRAS_VERSION = "compras v82";
 const SERVIDOR_MINIMO = 56;   /* versión de 15_compras.gs que necesita esta app */
 /* 🎨 Color de la campana de avisos de transferencias (arriba a la derecha). Cámbialo por el que quieras:
    "#8fc9ff" azul claro (el de la app) · "#3b82f6" azul · "#ffffff" blanco · "#ffd23f" amarillo · "#4fd6a8" verde */
@@ -3194,18 +3194,16 @@ function abrirCostoAl(codigo){
   const nn = v => vacio(v) ? "—" : num(Number(v));
   const perdida = /p[ée]rdida/i.test(x.alerta || ""), mp = vacio(x.margen_pesos) ? null : Number(x.margen_pesos);
   const fx = x.factor ? String(x.factor) : "";
-  let h = `<p class="mr-tit">${esc(x.nombre || x.codigo)}</p>
-    <p class="nota" style="margin:2px 0 0">Código Siigo ${esc(String(x.codigo || ""))}${x.categoria ? " · " + esc(x.categoria) : ""}</p>
-    <div class="mr-d ancho" style="margin-top:12px;border:1px solid ${perdida ? "rgba(255,154,134,.6)" : "rgba(255,210,63,.5)"}">
-      <span>Alerta</span><b style="color:${perdida ? "#ff9a86" : "#ffd23f"}">${esc(x.alerta || "")}</b></div>${
-      /^costo (subió|bajó)/.test(x.alerta || "") ? `<div style="margin-top:4px">${detalleCostoAl(x)}</div>` : ""}`;
   // IVA del producto: el que manda el servidor, o sacado de precio con y sin IVA
   const ivaPct = !vacio(x.iva) ? Number(x.iva)
     : !vacio(x.precio) && !vacio(x.precio_sin_iva) && Number(x.precio_sin_iva) > 0
       ? Math.round((Number(x.precio) / Number(x.precio_sin_iva) - 1) * 100) : null;
-  const ivaPesos = !vacio(x.precio) && !vacio(x.precio_sin_iva) ? Number(x.precio) - Number(x.precio_sin_iva) : null;
-  h += `<div class="mr-d ancho" style="margin-top:8px"><span>IVA del producto</span><b>${ivaPct == null ? "—" : num(ivaPct) + "%"}${
-    ivaPesos != null && ivaPesos > 0 ? `<small style="font-size:.85rem;font-weight:400;opacity:.75"> · ${plata(ivaPesos)} por unidad en el precio de venta</small>` : ""}</b></div>`;
+  let h = `<p class="mr-tit">${esc(x.nombre || x.codigo)}</p>
+    <p class="nota" style="margin:2px 0 0">Código Siigo ${esc(String(x.codigo || ""))}${
+      ivaPct != null ? ` · <b style="opacity:1">IVA ${num(ivaPct)}%</b>` : ""}${x.categoria ? " · " + esc(x.categoria) : ""}</p>
+    <div class="mr-d ancho" style="margin-top:12px;border:1px solid ${perdida ? "rgba(255,154,134,.6)" : "rgba(255,210,63,.5)"}">
+      <span>Alerta</span><b style="color:${perdida ? "#ff9a86" : "#ffd23f"}">${esc(x.alerta || "")}</b></div>${
+      /^costo (subió|bajó)/.test(x.alerta || "") ? `<div style="margin-top:4px">${detalleCostoAl(x)}</div>` : ""}`;
   h += `<p class="mr-sec">Precio y margen por unidad</p><div class="mr-g">
       ${d("Precio de venta", p(x.precio))}
       ${d("Precio sin IVA", p(x.precio_sin_iva))}
