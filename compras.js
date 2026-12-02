@@ -2994,16 +2994,18 @@ function pintarCostosIgnorados(){
   if(cont) cont.insertAdjacentHTML("beforeend", h); else panel.insertAdjacentHTML("beforeend", `<div class="bloque"><h3>Costos</h3>${h}</div>`);
 }
 $("kpiPanel").addEventListener("click", async e => {
-  const b = e.target.closest("[data-ac-ignorar], [data-ac-reactivar]"); if(!b) return;
+  const b = e.target.closest("[data-ac-reactivar]"); if(!b) return;
   e.preventDefault(); e.stopPropagation();
-  const k = kpis || {}, reactivar = b.dataset.acReactivar !== undefined;
-  const x = reactivar ? (k.alertas_costos_ignoradas || [])[Number(b.dataset.acReactivar)]
-                      : (k.alertas_costos || []).find(a => String(a.codigo) === String(b.dataset.acIgnorar));
-  if(!x) return;
+  const x = ((kpis || {}).alertas_costos_ignoradas || [])[Number(b.dataset.acReactivar)];
+  if(x) ignorarCostoAl(x, true, b);
+});
+/* Ignora (hasta la próxima compra del producto) o reactiva una alerta de costo. b: botón que muestra "…" mientras guarda. */
+async function ignorarCostoAl(x, reactivar, b){
   let motivo = "";
   if(!reactivar){
     motivo = await preguntar(`${x.nombre} · ${x.alerta || ""}`, [
       ["🎁 Bonificación o promoción", "El proveedor dio un precio especial esta vez", "Bonificación o promoción"],
+      ...(x.reparto ? [["🔀 Viene en pack", "El costo sale del reparto del pack, está bien", "Viene en pack"]] : []),
       ["✓ El costo está bien", "Ya se revisó la factura y es correcto", "Costo revisado"],
       ["✏️ Otro motivo", "Lo escribes tú", "otro"]]);
     if(!motivo) return;
@@ -3014,14 +3016,16 @@ $("kpiPanel").addEventListener("click", async e => {
       motivo = r.m;
     }
   }else if(!confirm(`¿Reactivar la alerta de ${x.nombre}?`)) return;
-  b.disabled = true; b.textContent = "…";
+  const txt = b ? b.textContent : "";
+  if(b){ b.disabled = true; b.textContent = "…"; }
   try{
     const d = await postAdmin({accion: "costo_alerta_ignorar", clave_alerta: x.clave || "", codigo: x.codigo, nombre: x.nombre,
       alerta: x.alerta, doc: x.doc || "", fecha: x.fecha || "", motivo, reactivar});
     if(kpis){ kpis.alertas_costos = d.alertas_costos || []; kpis.alertas_costos_ignoradas = d.alertas_costos_ignoradas || []; }
+    if(mrActual && mrActual.costo) cerrarMargen();
     window.pintarKpis();
-  }catch(err){ b.disabled = false; b.textContent = reactivar ? "Reactivar" : "Ignorar"; alert("No se guardó: " + err.message); }
-});
+  }catch(err){ if(b){ b.disabled = false; b.textContent = txt; } alert("No se guardó: " + err.message); }
+}
 /* Producto del proveedor que entró como productos distintos en Siigo (13): Ignorar hasta que entre otra compra, o Reactivar */
 $("kpiPanel").addEventListener("click", async e => {
   const b = e.target.closest("[data-ppc-ignorar], [data-ppc-reactivar]"); if(!b) return;
@@ -3040,32 +3044,9 @@ $("kpiPanel").addEventListener("click", async e => {
     window.pintarKpis();
   }catch(err){ b.disabled = false; b.textContent = reactivar ? "Reactivar" : "Ignorar"; alert("No se guardó: " + err.message); }
 });
-/* Alertas de costo (costos fuera de lo normal, vende a pérdida…): debajo de cada producto, la compra de Siigo
-   que dejó el último costo (azul), la factura del proveedor y el botón Ver PDF. */
-function pintarFacturaCostos(){
-  pintarCostosIgnorados();
-  const alertas = ((kpis || {}).alertas_costos || []).filter(a => a.doc);
-  if(!alertas.length) return;
-  const panel = $("kpiPanel");
-  const cajas = [...panel.querySelectorAll("details, .bloque")].filter(c => {
-    const t = (c.querySelector("summary, h3") || {}).textContent || "";
-    return /costo|pérdida|perdida|margen bajo/i.test(t) && !/Márgenes|impuesto|IVA|stock|recibo/i.test(t);
-  });
-  if(!cajas.length) return;
-  const filas = [];
-  cajas.forEach(c => c.querySelectorAll(".fila-dato, li, .item, tr").forEach(el => { if(!el.querySelector(".mr-fac")) filas.push(el); }));
-  alertas.forEach(a => {
-    const el = filas.find(x => (a.nombre && x.textContent.includes(a.nombre)) || (a.codigo && x.textContent.includes(String(a.codigo))));
-    if(!el || el.querySelector(".mr-fac")) return;
-    const info = `<div class="mr-fac" style="flex-basis:100%;width:100%;margin-top:4px;font-size:.9rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <span style="flex:1;min-width:0"><b style="color:#8fc9ff">${esc(a.doc)}</b>${a.factura_prov ? " · fac. " + esc(a.factura_prov) : ""}${
-        a.proveedor || a.nit ? " · " + esc(a.proveedor || a.nit) : ""}${a.fecha ? " · " + esc(dmy(a.fecha)) : ""}</span>${
-      a.pdf ? `<a class="sec chico" href="${esc(a.pdf)}" target="_blank" rel="noopener" style="padding:3px 10px;font-size:.8rem;text-decoration:none;flex:none">Ver PDF</a>` : ""}${
-      `<button class="sec chico" data-ac-ignorar="${esc(a.codigo)}" style="padding:3px 10px;font-size:.8rem;flex:none">Ignorar</button>`}</div>`;
-    if(/^(TR)$/.test(el.tagName)){ const td = el.lastElementChild; if(td) td.insertAdjacentHTML("beforeend", info); }
-    else{ el.style.flexWrap = "wrap"; el.insertAdjacentHTML("beforeend", info); }
-  });
-}
+/* Alertas de costo: la compra de Siigo, la factura, el PDF e Ignorar van en la ventana de cada producto (abrirCostoAl).
+   Aquí solo se agrega la lista de las ignoradas. */
+function pintarFacturaCostos(){ pintarCostosIgnorados(); }
 /* ══════════════ MÁRGENES POR REVISAR (03_costos) ══════════════
    Productos cuyo último costo deja más de 35% de margen sobre la venta, con la compra de Siigo que lo dejó.
    La lista muestra lo básico; al tocar un producto se abre una ventana con el detalle (cantidades en la factura
@@ -3197,7 +3178,90 @@ function abrirMargen(tipo, i){
     `<button class="${tipo === "ign" ? "sec" : "ppal"}" data-mr-accion="1">${tipo === "ign" ? "↩ Reactivar" : "✅ Ignorar"}</button>` +
     `<button class="sec" data-mr-cerrar="1" style="flex:.6">Cerrar</button>`;
   $("mrVentana").hidden = false;
+  $("mrCuerpo").scrollTop = 0;                           // ya visible: oculta no se puede mover el scroll
 }
+/* Alerta de costo (vende a pérdida, costo subió/bajó, margen bajo…): ventana con todo el detalle.
+   Cómo quedó registrado en Siigo (código, cantidad, factor), la descripción del proveedor, si viene en un pack y qué
+   parte del costo le tocó, costos, precio, factura y abajo Ver PDF / Ignorar. Sin los datos nuevos (servidor viejo)
+   muestra "—" en lo que falte. */
+function abrirCostoAl(codigo){
+  const x = ((kpis || {}).alertas_costos || []).find(a => String(a.codigo) === String(codigo));
+  if(!x) return;
+  mrActual = {x, costo: true};
+  const d = (t, val, ancho, color) => `<div class="mr-d${ancho ? " ancho" : ""}"><span>${t}</span><b${color ? ` style="color:${color}"` : ""}>${val}</b></div>`;
+  const vacio = v => v === "" || v == null || !isFinite(Number(v));
+  const p = v => vacio(v) ? "—" : plata(Number(v));
+  const nn = v => vacio(v) ? "—" : num(Number(v));
+  const perdida = /p[ée]rdida/i.test(x.alerta || ""), mp = vacio(x.margen_pesos) ? null : Number(x.margen_pesos);
+  const fx = x.factor ? String(x.factor) : "";
+  let h = `<p class="mr-tit">${esc(x.nombre || x.codigo)}</p>
+    <p class="nota" style="margin:2px 0 0">Código Siigo ${esc(String(x.codigo || ""))}${x.categoria ? " · " + esc(x.categoria) : ""}</p>
+    <div class="mr-d ancho" style="margin-top:12px;border:1px solid ${perdida ? "rgba(255,154,134,.6)" : "rgba(255,210,63,.5)"}">
+      <span>Alerta</span><b style="color:${perdida ? "#ff9a86" : "#ffd23f"}">${esc(x.alerta || "")}</b></div>${
+      /^costo (subió|bajó)/.test(x.alerta || "") ? `<div style="margin-top:4px">${detalleCostoAl(x)}</div>` : ""}`;
+  h += `<p class="mr-sec">Precio y margen por unidad</p><div class="mr-g">
+      ${d("Precio de venta", p(x.precio))}
+      ${d("Precio sin IVA", p(x.precio_sin_iva))}
+      ${d(mp != null && mp < 0 ? "Pierde por unidad" : "Deja por unidad", mp == null ? "—" : plata(Math.abs(mp)), false, mp != null && mp < 0 ? "#ff9a86" : "")}
+      ${d("Margen sobre la venta", vacio(x.margen_venta_pct) ? "—" : num(x.margen_venta_pct) + "%", false, mp != null && mp < 0 ? "#ff9a86" : "")}
+    </div>
+    <p class="mr-sec">Costo por unidad</p><div class="mr-g">
+      ${!vacio(x.costo_total) ? d("Costo total (con IVA e impuestos)", p(x.costo_total), true, "#8fc9ff") : ""}
+      ${d("Último costo (sin IVA)", p(x.costo_ultimo))}
+      ${d("Costo promedio (sin IVA)", p(x.costo_promedio))}
+      ${!vacio(x.costo_anterior) ? d("Compra anterior (sin IVA)", p(x.costo_anterior) + `<small style="display:block;font-size:.8rem;font-weight:400;opacity:.7">${
+        [x.fecha_anterior ? dmy(x.fecha_anterior) : "", x.doc_anterior || "", x.proveedor_anterior || ""].filter(Boolean).map(esc).join(" · ")}</small>`, true) : ""}
+    </div>
+    <p class="mr-sec">Cómo quedó registrado en Siigo</p>
+    <div class="mr-flujo">
+      ${d("En la factura", nn(x.cant_factura))}
+      <span class="mr-x">×</span>
+      ${d("Factor", fx ? esc(fx) : "—", false, fx && fx !== "1" ? "#ffd23f" : "")}
+      <span class="mr-x">=</span>
+      ${d("En Siigo", nn(x.cant_siigo))}
+    </div>
+    <div class="mr-g" style="margin-top:8px">
+      ${d("Descripción del proveedor", x.desc_proveedor ? esc(x.desc_proveedor) + (x.cod_proveedor ? `<small style="display:block;font-size:.8rem;font-weight:400;opacity:.7">Código del proveedor ${esc(x.cod_proveedor)}</small>` : "") : "—", true)}
+    </div>
+    ${x.factor_otro_proveedor ? `<p class="nota" style="margin:6px 0 0">Factor tomado de la asociación de este producto con otro proveedor.</p>` : ""}
+    ${!fx && x.cant_siigo !== undefined ? `<p class="nota" style="margin:6px 0 0">No encontré este producto en Productos_proveedor (compra subida a mano o sin asociar).</p>` : ""}
+    ${x.cant_siigo === undefined ? `<p class="nota" style="margin:6px 0 0">El servidor todavía no manda la cantidad ni el factor: salen cuando se actualice.</p>` : ""}`;
+  if(x.reparto){
+    const ps = x.reparto_partes || [];
+    h += `<p class="mr-sec">🔀 Viene en un pack</p>
+      <p class="nota" style="margin:0 0 6px;opacity:1">Cada unidad de la factura${x.desc_proveedor ? " (" + esc(x.desc_proveedor) + ")" : ""} se reparte en ${esc(x.reparto)}.
+      El costo del pack se divide según el precio de venta de cada producto.</p>` +
+      (ps.length ? ps.map(z => {
+        const yo = String(z.codigo) === String(x.codigo).replace(/^0+(?=\d)/, "");
+        return `<div class="fila-dato"${yo ? ` style="background:rgba(143,201,255,.12);border-radius:8px;padding-left:6px"` : ""}><span>${num(z.cantidad)} × ${esc(z.nombre)}${
+          yo ? " <small style=\"color:#8fc9ff\">(este)</small>" : ""}<small style="display:block;opacity:.7">se vende a ${p(z.precio)}</small></span><b>${vacio(z.pct) ? "—" : num(z.pct) + "%"}<small style="display:block;font-weight:400;font-size:.72rem;opacity:.7;text-align:right">del costo</small></b></div>`;
+      }).join("") + `<p class="nota" style="margin:4px 0 0">Porcentaje con los precios de venta de hoy. Si al pack le falta un producto, su costo se lo cargan los demás.</p>` : "");
+  }else if(fx){
+    h += `<p class="nota" style="margin:8px 0 0">No viene en pack: la línea de la factura entra directo como este producto.</p>`;
+  }
+  h += `<p class="mr-sec">Factura de la última compra</p><div class="mr-g">
+      ${d("Compra en Siigo", x.doc ? esc(x.doc) : "—", false, "#8fc9ff")}
+      ${d("Factura del proveedor", x.factura_prov ? esc(x.factura_prov) : "—")}
+      ${d("Proveedor", esc(x.proveedor || "—") + (x.nit ? `<small style="display:block;font-size:.8rem;font-weight:400;opacity:.7">NIT ${esc(x.nit)}</small>` : ""), true)}
+      ${d("Fecha", x.fecha ? esc(dmy(x.fecha)) : "—", true)}
+    </div>`;
+  $("mrCuerpo").innerHTML = h;
+  $("mrCuerpo").scrollTop = 0;
+  $("mrPie").innerHTML = (x.pdf ? `<a class="sec" href="${esc(x.pdf)}" target="_blank" rel="noopener">📄 Ver PDF</a>` : "") +
+    `<button class="ppal" data-ca-accion="1">✅ Ignorar</button>` +
+    `<button class="sec" data-mr-cerrar="1" style="flex:.6">Cerrar</button>`;
+  $("mrVentana").hidden = false;
+  $("mrCuerpo").scrollTop = 0;                           // ya visible: oculta no se puede mover el scroll
+}
+$("kpiPanel").addEventListener("click", e => {
+  const b = e.target.closest("[data-ca-abrir]"); if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  abrirCostoAl(b.dataset.caAbrir);
+});
+$("mrPie").addEventListener("click", e => {
+  const b = e.target.closest("[data-ca-accion]"); if(!b || !mrActual || !mrActual.costo) return;
+  ignorarCostoAl(mrActual.x, false, b);
+});
 $("kpiPanel").addEventListener("click", e => {
   const b = e.target.closest("[data-mr-abrir]"); if(!b) return;
   e.preventDefault(); e.stopPropagation();

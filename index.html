@@ -602,7 +602,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.6.90 · 2-dic-2026";
+const VERSION = "v2.6.95 · 2-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -1976,13 +1976,23 @@ function bloqueAlertas(k){
   // Las que venden a pérdida van en su propia lista; el resto (costo subió, bajó…) en "Costo fuera de lo normal"
   const esPerdida = x => /p[ée]rdida/i.test(x.alerta || "");
   const perdidaAl = costosAl.filter(esPerdida), raroAl = costosAl.filter(x => !esPerdida(x));
-  const filaCostoAl = x => `<div class="fila-dato"><span>${esc(x.nombre)}<small style="display:block;opacity:.65">${esc(x.alerta)}</small>${detalleCostoAl(x)}</span><b>${x.costo_total != null ? plata(x.costo_total) + `<small style="display:block;font-weight:400;font-size:.75rem;opacity:.7;text-align:right">costo total</small>`
-      : x.costo_ultimo != null ? plata(x.costo_ultimo) + `<small style="display:block;font-weight:400;font-size:.75rem;opacity:.7;text-align:right">costo sin IVA</small>` : "—"}</b></div>`;
+  // Cada alerta es un botón: al tocarlo se abre la ventana con todo el detalle (compras.js, abrirCostoAl)
+  const filaCostoAl = x => {
+    const mp = x.margen_pesos != null && isFinite(Number(x.margen_pesos)) ? Number(x.margen_pesos) : null;
+    const der = esPerdida(x) && mp != null && mp < 0
+      ? `<span style="color:#ff9a86">−${plata(-mp)}</span><small style="display:block;font-weight:400;font-size:.72rem;opacity:.7">por unidad</small>`
+      : x.costo_total != null ? plata(x.costo_total) + `<small style="display:block;font-weight:400;font-size:.72rem;opacity:.7">costo total</small>`
+      : x.costo_ultimo != null ? plata(x.costo_ultimo) + `<small style="display:block;font-weight:400;font-size:.72rem;opacity:.7">sin IVA</small>` : "—";
+    return `<button class="item" data-ca-abrir="${esc(String(x.codigo))}" style="width:100%;text-align:left">
+      <span class="nom" style="font-size:1rem">${esc(x.nombre)}<small style="display:block;font-size:.85rem;margin-top:2px;opacity:.8">${esc(x.alerta)}${
+        x.reparto ? " · 🔀 viene en pack" : ""}${x.doc ? ` · <b style="color:#8fc9ff">${esc(x.doc)}</b>` : ""}${x.proveedor ? " · " + esc(x.proveedor) : ""}</small></span>
+      <span class="pre" style="font-size:1.05rem;text-align:right">${der}</span><small style="opacity:.6;margin-left:4px">›</small></button>`;
+  };
   h += det("Vende a pérdida", perdidaAl.length, "",
-    `<p class="nota" style="margin:0 0 6px">El precio de venta ya no cubre lo que cuesta. <b>Costo total</b>: lo que pagas por unidad en la última compra, con IVA e impuestos (úsalo para poner el precio). La pérdida se calcula sin IVA en los dos lados, porque el IVA de la compra se descuenta.</p>` +
+    `<p class="nota" style="margin:0 0 6px">El precio de venta ya no cubre lo que cuesta. La pérdida por unidad se calcula sin IVA en los dos lados, porque el IVA de la compra se descuenta. Toca un producto para ver cómo quedó en Siigo, si viene en un pack, la factura y el PDF.</p>` +
     lista(perdidaAl, filaCostoAl));
   h += det("Costo fuera de lo normal", raroAl.length, "amarillo",
-    `<p class="nota" style="margin:0 0 6px">Última compra comparada contra la anterior y el promedio del producto. <b>Costo total</b>: lo que pagas por unidad en la última compra, con IVA e impuestos.</p>` +
+    `<p class="nota" style="margin:0 0 6px">Última compra comparada contra la anterior y el promedio del producto. <b>Costo total</b>: lo que pagas por unidad en la última compra, con IVA e impuestos. Toca un producto para ver el detalle.</p>` +
     lista(raroAl, filaCostoAl));
   h += det("IVA e impuestos a revisar", ivaAl.length, "amarillo",
     `<p class="nota" style="margin:0 0 6px">Compara el IVA cobrado en la última factura de compra contra el que tiene el producto en Siigo. Se revisa cada noche. <b>Poner IVA de la factura</b> lo cambia en Siigo al que cobró la factura (el precio al público queda igual).</p>` +
