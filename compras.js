@@ -1048,37 +1048,98 @@ escucharFiltros("cpColaFiltros", fx.cola, pintarCola);
 $("btnCpActualizar").addEventListener("click", () => cargarCola(true));
 
 /* Botón "Traer facturas del correo" (en Ajustes, debajo de Actualizar inventario): el servidor llama al puente
-   (baja los correos nuevos de hoy) y vuelve a armar la lista "Por aprobar", sin esperar a la madrugada. Tarda unos 5 a 10 minutos; la app pregunta cada 20 s cómo va. */
-const TRAER_PASOS = {pedido: "Empezando…", puente: "Bajando los correos nuevos…", cola: "Armando la lista de facturas…"};
-let traerTimer = null;
+   (baja los correos nuevos de hoy) y vuelve a armar la lista "Por aprobar", sin esperar a la madrugada.
+   Cada paso es una ejecución aparte en el servidor (Google corta cada una a los 6 min): en total unos 5 a 10 minutos.
+   La app pregunta cada 20 s cómo va y muestra el paso y un cronómetro, en Ajustes y en una cajita abajo en
+   cualquier pantalla; al terminar la cajita avisa y, al tocarla, abre Facturas por aprobar. */
+const TRAER_PASOS = {pedido: [1, "Empezando…", "empezando"], puente: [2, "Bajando los correos nuevos…", "bajando correos"],
+                     cola: [3, "Armando la lista de facturas…", "armando la lista"]};
+let traerTimer = null, traerReloj = null;
 const traerEnCurso = e => !!(e && TRAER_PASOS[e.estado]);
+const traerHoy = e => String((e && (e.fin || e.pedido)) || "").slice(0, 10) === new Date().toLocaleDateString("sv-SE");
+const minSeg = ms => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
+// Cuándo empezó: lo anota el celular que tocó el botón; si se pidió desde otro, la hora del servidor (al minuto)
+const traerInicio = e => e.inicio || Date.parse(String(e.pedido || "").replace(" ", "T")) || Date.now();
+const traerDuracion = e => (e.fin_local || Date.parse(String(e.fin || "").replace(" ", "T")) || Date.now()) - traerInicio(e);
+
+// Cajita flotante (todas las pantallas)
+const traerCaja = document.createElement("button");
+traerCaja.id = "traerCaja"; traerCaja.hidden = true;
+traerCaja.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:900;" +
+  "max-width:92vw;padding:10px 16px;border-radius:999px;border:2px solid rgba(251,250,245,.35);background:#1b2f8a;color:var(--papel);" +
+  "font:600 .95rem Barlow,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+document.body.appendChild(traerCaja);
+traerCaja.addEventListener("click", () => {
+  const e = leerJSON("cp_traer", null);
+  if(traerEnCurso(e)) return;
+  if(e) { e.visto = true; guardarTraer(e); }
+  traerCaja.hidden = true;
+  if(e && e.estado === "listo") abrirCola();
+});
+
 function pintarTraer(e){
   const b = $("btnCpTraerCorreo"), m = $("cpTraerEstado");
   const curso = traerEnCurso(e);
   b.disabled = curso;
-  b.textContent = curso ? "Trayendo facturas del correo…" : "Traer facturas del correo";
-  m.style.color = "";
+  b.textContent = curso ? `Trayendo facturas del correo… ${minSeg(Date.now() - traerInicio(e))}` : "Traer facturas del correo";
+  m.style.color = ""; traerCaja.style.background = "#1b2f8a";
   // Lo terminado solo se muestra el mismo día (si no, no se sabría de cuándo es)
-  const hoy = new Date().toLocaleDateString("sv-SE");
-  if(!e || !e.estado || (!curso && String(e.fin || e.pedido || "").slice(0, 10) !== hoy)){ m.hidden = true; return; }
+  if(!e || !e.estado || (!curso && !traerHoy(e))){ m.hidden = true; traerCaja.hidden = true; relojTraer(false); return; }
   m.hidden = false;
-  if(curso) m.textContent = TRAER_PASOS[e.estado] + " Tarda unos 5 a 10 minutos; puedes salir de esta pantalla.";
-  else if(e.estado === "listo"){
-    m.textContent = `✓ Correo revisado a las ${String(e.fin || "").slice(11)} · ${e.por_aprobar ?? 0} por aprobar` +
+  let caja = "";
+  if(curso){
+    const [n, t, corto] = TRAER_PASOS[e.estado];
+    m.textContent = `Paso ${n} de 3 · ${t} · ${minSeg(Date.now() - traerInicio(e))}. Tarda unos 5 a 10 minutos; puedes salir de esta pantalla.`;
+    caja = `📧 ${minSeg(Date.now() - traerInicio(e))} · paso ${n} de 3 · ${corto}`;
+  }else if(e.estado === "listo"){
+    m.textContent = `✓ Completo en ${minSeg(traerDuracion(e))} (a las ${String(e.fin || "").slice(11)}) · ${e.por_aprobar ?? 0} por aprobar` +
       (e.incompleta ? " (faltan algunas: se completan solas en unos minutos)" : "");
+    caja = `✓ Facturas del correo listas · ${e.por_aprobar ?? 0} por aprobar ›`;
+    traerCaja.style.background = "#14795c";
     if(e.puente_ok === false){
       m.style.color = "#ff9a86";
       m.textContent = "⚠ El puente del correo falló, así que no llegaron correos nuevos: " + (e.puente || "") +
         " · La lista se armó con lo que ya había.";
+      caja = "⚠ El correo no se pudo traer · toca para ver la lista";
+      traerCaja.style.background = "#8a2b1b";
     }
-  }else{ m.style.color = "#ff9a86"; m.textContent = "⚠ " + (e.mensaje || "No se pudo traer el correo"); }
+  }else{
+    m.style.color = "#ff9a86"; m.textContent = "⚠ " + (e.mensaje || "No se pudo traer el correo");
+    caja = "⚠ No se pudo traer el correo · toca para cerrar";
+    traerCaja.style.background = "#8a2b1b";
+  }
+  // La cajita: mientras corre, y al terminar hasta que la toques. En Ajustes no hace falta (ya se ve arriba),
+  // y en las pantallas del lector de precios tampoco (las ven los clientes).
+  const act = document.querySelector(".pantalla.activa"), enAjustes = !!act && act.id === "ajustes";
+  const deClientes = !act || ["inicio", "escaneo", "resultado"].includes(act.id);
+  traerCaja.textContent = caja;
+  if(enAjustes && !curso && !e.visto){ e.visto = true; guardarTraer(e); }   // ya lo viste aquí: no sale la cajita después
+  traerCaja.hidden = enAjustes || deClientes || (!curso && !!e.visto);
+  relojTraer(curso || (!e.visto && e.estado !== undefined));
+}
+// Cronómetro: repinta cada segundo (también cuando cambias de pantalla, para mostrar u ocultar la cajita)
+function relojTraer(on){
+  if(on && !traerReloj) traerReloj = setInterval(() => pintarTraer(leerJSON("cp_traer", null)), 1000);
+  if(!on && traerReloj){ clearInterval(traerReloj); traerReloj = null; }
 }
 function guardarTraer(e){ try{ localStorage.setItem("cp_traer", JSON.stringify(e || {})); }catch(x){} }
+/* Lo que manda el servidor + lo que solo sabe este celular (inicio, fin_local, visto) del mismo pedido */
+function unirTraer(nuevo){
+  const prev = leerJSON("cp_traer", null) || {};
+  const e = Object.assign({}, nuevo);
+  if(prev.pedido === e.pedido){
+    if(prev.inicio) e.inicio = prev.inicio;
+    if(prev.fin_local) e.fin_local = prev.fin_local;
+    if(prev.visto && !traerEnCurso(e)) e.visto = true;
+  }
+  if(!traerEnCurso(e) && !e.fin_local && traerEnCurso(prev)) e.fin_local = Date.now();   // lo vio terminar este celular
+  return e;
+}
 function seguirTraer(ms){
   clearTimeout(traerTimer);
   traerTimer = setTimeout(async () => {
     try{
-      const e = (await postAdmin({accion: "correo_estado"})).traer || {};
+      const e = unirTraer((await postAdmin({accion: "correo_estado"})).traer || {});
       guardarTraer(e); pintarTraer(e);
       if(traerEnCurso(e)) seguirTraer();
       else if(e.estado === "listo") cargarCola(false);     // la lista nueva ya está armada en el servidor: se baja al celular
@@ -1089,20 +1150,23 @@ $("btnCpTraerCorreo").addEventListener("click", async () => {
   const b = $("btnCpTraerCorreo"), m = $("cpTraerEstado");
   b.disabled = true;
   try{
-    const e = (await postAdmin({accion: "correo_traer"})).traer || {};
+    const d = (await postAdmin({accion: "correo_traer"})).traer || {};
+    const e = unirTraer(d);
+    if(!d.ya_en_curso && !e.inicio) e.inicio = Date.now();
+    delete e.visto;
     guardarTraer(e); pintarTraer(e); seguirTraer();
   }catch(x){
     b.disabled = false;
     m.hidden = false; m.style.color = "#ff9a86"; m.textContent = "No se pudo pedir: " + x.message;
   }
 });
-// Al abrir Ajustes: muestra el último resultado y, si quedó uno en curso, sigue preguntando
+// Al abrir Ajustes (index.html) o la app: muestra cómo va y, si quedó uno en curso, sigue preguntando
 window.reanudarTraer = () => {
   const e = leerJSON("cp_traer", null);
   pintarTraer(e);
   if(traerEnCurso(e)) seguirTraer(1000);
 };
-pintarTraer(leerJSON("cp_traer", null));
+reanudarTraer();
 $("btnCpVolver").addEventListener("click", () => irMenu("cpMenuFact"));
 $("btnCpPorAprobar").addEventListener("click", abrirCola);
 
