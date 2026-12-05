@@ -613,7 +613,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.7.35 · 5-dic-2026";
+const VERSION = "v2.7.40 · 5-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -996,6 +996,14 @@ function pintarLista(){
   const cont = $("items");
   if(!res.length){
     cont.innerHTML = `<div class="vacio">${fuente().length ? "No hay productos con esa búsqueda" : "Cargando productos…"}</div>`;
+    // Catálogo completo (solo administración): crear el producto en Siigo con lo que se buscó
+    if(fuente().length && q && window.abrirNuevoCatalogo && esAdmin()){
+      const b = document.createElement("button");
+      b.className = "ppal"; b.id = "btnListaCrear"; b.style.cssText = "display:block;margin:14px auto 0";
+      b.textContent = "🆕 Crear producto nuevo";
+      b.onclick = () => { clearTimeout(tLista); window.abrirNuevoCatalogo($("buscador").value.trim()); };
+      cont.firstChild.appendChild(b);
+    }
     return;
   }
   cont.replaceChildren(...res.map(i=>{

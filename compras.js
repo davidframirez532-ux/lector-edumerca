@@ -1479,8 +1479,8 @@ const pctIva = t => t === "19" ? 19 : t === "5" ? 5 : 0;
 const MARGENES_DEF = [5, 8, 12, 15];
 const margenesApp = () => (cola && Array.isArray(cola.margenes) && cola.margenes.length) ? cola.margenes : MARGENES_DEF;
 function margenGuardado(){
-  const m = Number(leerJSON("cp_margen", null));
-  return m >= 0 && m < 90 ? m : ((cola && cola.margen_defecto) || 8);
+  const g = leerJSON("cp_margen", null), m = Number(g);
+  return g !== null && g !== "" && m >= 0 && m < 90 ? m : ((cola && cola.margen_defecto) || 8);
 }
 function guardarMargen(m){ try{ localStorage.setItem("cp_margen", JSON.stringify(m)); }catch(e){} }
 const leerMargen = v => { const m = Number(String(v || "").replace(",", ".").replace(/[^\d.]/g, "")); return String(v || "").trim() !== "" && m >= 0 && m < 90 ? m : null; };
@@ -1503,12 +1503,21 @@ function precioSugerido(l, factor, ivaTipo, margen){
 async function abrirNuevo(l){
   if(!sel) return;
   nuevoCtx = {l, factId: sel.id};
+  abrirFormNuevo();
+}
+/* Desde Inventario → Catálogo completo (sin factura): lo buscado llena el código (si son números) o el nombre */
+window.abrirNuevoCatalogo = function(texto){
+  const t = String(texto || "").trim(), esCod = /^\d{4,20}$/.test(t.replace(/\s/g, ""));
+  nuevoCtx = {l: {desc: esCod ? "" : t}, catalogo: true, codIni: esCod ? t.replace(/\s/g, "") : ""};
+  abrirFormNuevo();
+};
+async function abrirFormNuevo(){
   const op = leerJSON(OPC_KEY, null);
   pintarNuevo(op);
   $("cpNuevoEstado").style.color = ""; $("cpNuevoEstado").textContent = "";
   abrir("cpNuevo");
   $("cpNuevoPanel").scrollTop = 0;
-  setTimeout(() => { if(nuevoCtx) $("npCod").focus(); }, 150);
+  setTimeout(() => { if(nuevoCtx) $(nuevoCtx.catalogo && nuevoCtx.codIni ? "npNom" : "npCod").focus(); }, 150);
   if(!op || Date.now() - (op.t || 0) > 864e5){
     try{
       const d = await postAdmin({accion: "producto_opciones"});
@@ -1531,24 +1540,29 @@ function pintarNuevo(op){
   const fx0 = l.factor_sugerido || (l.factor && l.factor !== 1 ? l.factor : 1);
   const barrasXml = /^\d{8,14}$/.test(String(l.barras || "")) ? String(l.barras) : "";
   const ivas = [["19", "IVA 19%"], ["5", "IVA 5%"], ["0X", "Excluido (0%)"], ["0E", "Exento (0%)"]];
+  const cat = !!nuevoCtx.catalogo;
   $("cpNuevoPanel").innerHTML = `<div class="bloque">
-    <p class="nota" style="margin:0">En la factura: <b>${esc(l.desc)}</b><br>${num(l.cant)} und · ${plata(l.base)} sin IVA${l.iva ? " · IVA " + num(l.iva) + "%" : " · sin IVA"}${
-      l.otros ? " · " + esc(l.otros_nom || "otros imp.") + " " + plata(l.otros) : ""}</p>
+    ${cat ? `<p class="nota" style="margin:0">Producto nuevo desde el catálogo (sin factura). Después de crearlo, la primera compra lo asocias como siempre.</p>` :
+    `<p class="nota" style="margin:0">En la factura: <b>${esc(l.desc)}</b><br>${num(l.cant)} und · ${plata(l.base)} sin IVA${l.iva ? " · IVA " + num(l.iva) + "%" : " · sin IVA"}${
+      l.otros ? " · " + esc(l.otros_nom || "otros imp.") + " " + plata(l.otros) : ""}</p>`}
     <label class="np-campo" for="npCod">Código de barras</label>
-    <div class="np-fila"><input class="buscador" id="npCod" inputmode="numeric" autocomplete="off" placeholder="Escanéalo o digítalo" enterkeyhint="next">
+    <div class="np-fila"><input class="buscador" id="npCod" inputmode="numeric" autocomplete="off" placeholder="Escanéalo o digítalo" enterkeyhint="next" value="${esc(nuevoCtx.codIni || "")}">
       <button class="sec" id="npCam" aria-label="Escanear con la cámara" style="flex:none;font-size:1.4rem;padding:0 16px">📷</button></div>
     ${barrasXml ? `<button class="chip" id="npUsarXml" style="margin-top:6px;text-transform:none">Usar el de la factura: ${esc(barrasXml)}</button>` : ""}
-    <p class="np-ayuda">Es el código del producto en Siigo. No uses el código del proveedor.</p>
+    <p class="np-ayuda">Es el código del producto en Siigo${cat ? " y su código de barras" : ""}. No uses el código del proveedor.</p>
     <label class="np-campo" for="npNom">Nombre</label>
     <input class="buscador" id="npNom" autocomplete="off" maxlength="100" value="${esc(String(l.desc || "").toUpperCase())}" style="text-transform:uppercase">
     <label class="np-campo" for="npGrupo">Categoría</label>
     <select class="sel-hora" id="npGrupo"></select>
     <p class="np-ayuda">No se puede cambiar después de la primera venta.</p>
     <label class="np-campo" for="npIva">IVA</label>
-    <select class="sel-hora" id="npIva">${ivas.map(([v, t]) => `<option value="${v}"${v === ivaT ? " selected" : ""}>${t}${v === ivaT ? " (el de la factura)" : ""}</option>`).join("")}</select>
-    <label class="np-campo" for="npFactor">Factor</label>
+    <select class="sel-hora" id="npIva">${cat ? `<option value="">Elige el IVA…</option>` : ""}${ivas.map(([v, t]) => `<option value="${v}"${!cat && v === ivaT ? " selected" : ""}>${t}${!cat && v === ivaT ? " (el de la factura)" : ""}</option>`).join("")}</select>
+    ${cat ? `<label class="np-campo" for="npCosto">Costo por unidad con impuestos (opcional)</label>
+    <input class="buscador" id="npCosto" inputmode="numeric" autocomplete="off" placeholder="Lo que te cuesta cada unidad, con IVA">
+    <p class="np-ayuda">Si lo pones, la app sugiere el precio con el margen. Si no, escribe el precio tú.</p>` :
+    `<label class="np-campo" for="npFactor">Factor</label>
     <input class="buscador" id="npFactor" inputmode="text" autocomplete="off" value="${esc(fx0 < 1 ? "1/" + Math.round(1 / fx0) : fx0)}">
-    <p class="np-ayuda">Cuántas unidades trae CADA unidad de la factura (no el total). Caja de 25 encendedores que vendes sueltos → 25 · Viene suelto → 1.</p>
+    <p class="np-ayuda">Cuántas unidades trae CADA unidad de la factura (no el total). Caja de 25 encendedores que vendes sueltos → 25 · Viene suelto → 1.</p>`}
     <label class="np-campo">Margen sobre la venta</label>
     <div class="np-margenes" id="npMargenes"></div>
     <label class="np-campo" for="npPrecio">Precio de venta (con IVA)</label>
@@ -1577,10 +1591,19 @@ function marcarMargenes(cont, actual, idOtro){
   const o = $(idOtro);
   if(o) o.style.borderColor = actual != null && !margenesApp().some(m => Number(m) === Number(actual)) ? "var(--amarillo)" : "";
 }
+/* Catálogo: el costo lo escribes tú (por unidad, con todos los impuestos) */
+function costoCatalogo(){
+  const v = $("npCosto") ? Number(String($("npCosto").value).replace(/\D/g, "")) : 0;
+  return v > 0 ? v : 0;
+}
+function sugCatalogo(){
+  const costo = costoCatalogo(), m = nuevoCtx.margen == null ? margenGuardado() : nuevoCtx.margen;
+  return costo ? {costo, sinIva: costo, margen: m, precio: precioConMargen(costo, m)} : null;
+}
 function actualizarSug(){
   if(!nuevoCtx || !$("npSug")) return;
-  const f = leerFactor($("npFactor").value);
-  const pv = f ? precioSugerido(nuevoCtx.l, f, $("npIva").value, nuevoCtx.margen) : null;
+  const f = nuevoCtx.catalogo ? 1 : leerFactor($("npFactor").value);
+  const pv = nuevoCtx.catalogo ? sugCatalogo() : f ? precioSugerido(nuevoCtx.l, f, $("npIva").value, nuevoCtx.margen) : null;
   if(pv && nuevoCtx.auto && pv.precio) $("npPrecio").value = pv.precio;
   const precio = Number(String($("npPrecio").value).replace(/\D/g, ""));
   const real = pv && precio > 0 ? (1 - pv.costo / precio) * 100 : null;
@@ -1590,7 +1613,7 @@ function actualizarSug(){
            `Sugerido al ${pctTxt(pv.margen)}: <b>${plata(pv.precio)}</b>` +
            (!nuevoCtx.auto && precio !== pv.precio ? ` <button class="chip" id="npUsarSug" style="text-transform:none;padding:4px 10px">Usar</button>` : "") +
            (real != null ? `<br>Con ${plata(precio)} el margen queda en <b style="color:${real < 0 ? "#ff9a86" : "inherit"}">${pctTxt(real)}</b> sobre la venta` : "")
-    : "";
+    : nuevoCtx.catalogo ? "Pon el costo para ver el precio sugerido, o escribe el precio." : "";
 }
 function ponerCodigoNuevo(c){
   const v = String(c || "").replace(/\s/g, "");
@@ -1603,7 +1626,7 @@ function ponerCodigoNuevo(c){
 }
 $("cpNuevoPanel").addEventListener("input", e => {
   if(!nuevoCtx) return;
-  if(e.target.id === "npFactor") actualizarSug();
+  if(e.target.id === "npFactor" || e.target.id === "npCosto") actualizarSug();
   else if(e.target.id === "npPrecio"){ nuevoCtx.auto = !String(e.target.value).trim(); actualizarSug(); }
   else if(e.target.id === "npMargenOtro"){
     const m = leerMargen(e.target.value);
@@ -1629,7 +1652,11 @@ $("cpNuevoPanel").addEventListener("click", e => {
   }
   if(e.target.closest("#npUsarSug") && nuevoCtx){ nuevoCtx.auto = true; actualizarSug(); }
 });
-$("btnCpNuevoVolver").addEventListener("click", () => { nuevoCtx = null; ir("cpDet"); });
+$("btnCpNuevoVolver").addEventListener("click", () => {
+  const cat = nuevoCtx && nuevoCtx.catalogo;
+  nuevoCtx = null;
+  if(cat) abrirLista(false); else ir("cpDet");
+});
 /* La cámara y el lector de código de barras llenan el código mientras la pantalla está abierta */
 const mostrarAntesNuevo = window.mostrar, volverAntesNuevo = window.volverDeCamara;
 window.mostrar = function(codigo, volverA){
@@ -1641,6 +1668,7 @@ window.volverDeCamara = function(){
   return volverAntesNuevo();
 };
 $("btnCpNuevoCrear").addEventListener("click", async () => {
+  if(nuevoCtx && nuevoCtx.catalogo) return crearDesdeCatalogo();
   const c = nuevoCtx; if(!c || !sel) return;
   const l = c.l, msg = $("cpNuevoEstado");
   const malo = t => { msg.style.color = "#ff9a86"; msg.textContent = t; };
@@ -1689,6 +1717,49 @@ $("btnCpNuevoCrear").addEventListener("click", async () => {
   }catch(e){ malo(e.message); }
   finally{ clearInterval(reloj); btn.disabled = false; }
 });
+
+/* Crear sin factura (Catálogo completo): el servidor crea el producto y no asocia nada */
+async function crearDesdeCatalogo(){
+  const c = nuevoCtx, msg = $("cpNuevoEstado");
+  const malo = t => { msg.style.color = "#ff9a86"; msg.textContent = t; };
+  const cod = $("npCod").value.replace(/\s/g, "");
+  const nombre = $("npNom").value.trim().replace(/\s+/g, " ").toUpperCase();
+  const grupo = $("npGrupo").value, iva = $("npIva").value;
+  const precio = Number(String($("npPrecio").value).replace(/\D/g, ""));
+  if(!/^\d{4,20}$/.test(cod)) return malo("Escanea o digita el código de barras (solo números)");
+  const ya = buscar(cod);
+  if(ya) return malo("⚠ Ese código ya existe: " + ya.n);
+  if(!/^\d{8}$|^\d{12,14}$/.test(cod) && !confirm(`El código ${cod} tiene ${cod.length} dígitos (los códigos de barras suelen tener 8, 12 o 13). ¿Seguir?`)) return;
+  if(!nombre) return malo("Falta el nombre");
+  if(!grupo) return malo("Elige la categoría");
+  if(!iva) return malo("Elige el IVA");
+  if(!(precio > 0)) return malo("Pon el precio de venta");
+  if(precio % 100) return malo("El precio debe ser múltiplo de 100");
+  const nomGrupo = $("npGrupo").selectedOptions[0].textContent, nomIva = $("npIva").selectedOptions[0].textContent;
+  const costo = costoCatalogo(), mReal = costo ? (1 - costo / precio) * 100 : null;
+  if(mReal != null && mReal < 0 && !confirm(`⚠ Con ${plata(precio)} lo vendes por debajo del costo (${plata(costo)}). ¿Seguir?`)) return;
+  if(!confirm(`¿Crear en Siigo?\n\n${nombre}\nCódigo: ${cod}\nCategoría: ${nomGrupo} (no se puede cambiar después de la primera venta)\n${nomIva} · precio ${plata(precio)}` +
+    (costo ? `\nCosto ${plata(costo)} · margen ${pctTxt(mReal)} sobre la venta` : ""))) return;
+  const btn = $("btnCpNuevoCrear"), t0 = Date.now();
+  btn.disabled = true; msg.style.color = "";
+  const reloj = setInterval(() => { msg.textContent = "Creando en Siigo… " + Math.round((Date.now() - t0) / 1000) + "s"; }, 1000);
+  msg.textContent = "Creando en Siigo…";
+  try{
+    const d = await postAdmin({accion: "producto_crear", codigo: cod, nombre, grupo, iva, precio, factor: 1});
+    const nuevo = {c: d.producto.codigo, b: d.producto.codigo, n: d.producto.nombre, p: d.producto.precio, q: 0,
+                   iva: iva === "19" ? 19 : iva === "5" ? 5 : 0, cat: ""};
+    // Queda en la lista y se encuentra por código o escaneándolo hasta que se actualice el inventario
+    try{
+      productos.push(nuevo); productos.sort((a, b) => a.n.localeCompare(b.n, "es"));
+      catalogo.set(nuevo.b.replace(/^0+/, ""), nuevo); catalogo.set("#" + nuevo.c, nuevo);
+    }catch(e){}
+    if(c === nuevoCtx) nuevoCtx = null;
+    alert("✓ " + d.mensaje + "\n\nYa aparece en el catálogo. Para que traiga todos sus datos de Siigo, toca \"Actualizar inventario desde Siigo\" en Ajustes.");
+    $("buscador").value = d.producto.codigo;
+    abrirLista(false);
+  }catch(e){ malo(e.message); }
+  finally{ clearInterval(reloj); btn.disabled = false; }
+}
 
 /* ══════════════ AJUSTE DE PRECIOS (Compras → Ajuste de precios) ══════════════
    Todos los productos con compra en Siigo (últimos 120 días), con el costo de su ÚLTIMA compra (con IVA y los otros
