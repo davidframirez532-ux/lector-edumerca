@@ -51,6 +51,8 @@ const html = `
     <button class="sec" id="btnCpActualizar" aria-label="Actualizar" style="font-size:1.3rem;padding:8px 14px">↻</button>
     <button class="sec" id="btnCpVolver">Volver</button></div>
   <p id="cpEstado" style="margin:0;font-size:.85rem;opacity:.85;text-align:center;min-height:1.2em"></p>
+  <button class="sec" id="btnCpTraerCorreo" style="width:100%;font-size:1rem;padding:10px">📧 Traer facturas del correo</button>
+  <p id="cpTraerEstado" style="margin:0;font-size:.82rem;opacity:.85;text-align:center" hidden></p>
   <div class="resumen" id="cpResumen"></div>
   <input class="buscador" id="cpBuscarCola" type="search" placeholder="Buscar proveedor, número o NIT" autocomplete="off" enterkeyhint="search">
   <div class="chips" id="cpChips"></div>
@@ -963,6 +965,8 @@ async function abrirCola(){
   pintarCola();
   pintarPorGuardar(false);
   revisarPorGuardar();
+  pintarTraer(leerJSON("cp_traer", null));
+  if(traerEnCurso(leerJSON("cp_traer", null))) seguirTraer(1000);   // quedó uno en curso: sigue preguntando
   await cargarCola(false);
 }
 async function cargarCola(actualizar){
@@ -1046,6 +1050,57 @@ $("cpChips").addEventListener("click", e => {
 $("cpBuscarCola").addEventListener("input", pintarCola);
 escucharFiltros("cpColaFiltros", fx.cola, pintarCola);
 $("btnCpActualizar").addEventListener("click", () => cargarCola(true));
+
+/* Botón "Traer facturas del correo": el servidor llama al puente (baja los correos nuevos de hoy) y vuelve a armar
+   esta lista, sin esperar a la madrugada. Tarda unos 5 a 10 minutos; la app pregunta cada 20 s cómo va. */
+const TRAER_PASOS = {pedido: "Empezando…", puente: "Bajando los correos nuevos…", cola: "Armando la lista de facturas…"};
+let traerTimer = null;
+const traerEnCurso = e => !!(e && TRAER_PASOS[e.estado]);
+function pintarTraer(e){
+  const b = $("btnCpTraerCorreo"), m = $("cpTraerEstado");
+  const curso = traerEnCurso(e);
+  b.disabled = curso;
+  b.textContent = curso ? "📧 Trayendo facturas del correo…" : "📧 Traer facturas del correo";
+  m.style.color = "";
+  // Lo terminado solo se muestra el mismo día (si no, no se sabría de cuándo es)
+  const hoy = new Date().toLocaleDateString("sv-SE");
+  if(!e || !e.estado || (!curso && String(e.fin || e.pedido || "").slice(0, 10) !== hoy)){ m.hidden = true; return; }
+  m.hidden = false;
+  if(curso) m.textContent = TRAER_PASOS[e.estado] + " Tarda unos 5 a 10 minutos; puedes salir de esta pantalla.";
+  else if(e.estado === "listo"){
+    m.textContent = `✓ Correo revisado a las ${String(e.fin || "").slice(11)} · ${e.por_aprobar ?? 0} por aprobar` +
+      (e.incompleta ? " (faltan algunas: se completan solas en unos minutos)" : "");
+    if(e.puente_ok === false){
+      m.style.color = "#ff9a86";
+      m.textContent = "⚠ El puente del correo falló, así que no llegaron correos nuevos: " + (e.puente || "") +
+        " · La lista se armó con lo que ya había.";
+    }
+  }else{ m.style.color = "#ff9a86"; m.textContent = "⚠ " + (e.mensaje || "No se pudo traer el correo"); }
+}
+function guardarTraer(e){ try{ localStorage.setItem("cp_traer", JSON.stringify(e || {})); }catch(x){} }
+function seguirTraer(ms){
+  clearTimeout(traerTimer);
+  traerTimer = setTimeout(async () => {
+    try{
+      const e = (await postAdmin({accion: "correo_estado"})).traer || {};
+      guardarTraer(e); pintarTraer(e);
+      if(traerEnCurso(e)) seguirTraer();
+      else if(e.estado === "listo") cargarCola(false);     // la lista nueva ya está armada en el servidor
+    }catch(x){ seguirTraer(); }                            // sin señal: se vuelve a intentar
+  }, ms ?? 20000);
+}
+$("btnCpTraerCorreo").addEventListener("click", async () => {
+  const b = $("btnCpTraerCorreo"), m = $("cpTraerEstado");
+  b.disabled = true;
+  try{
+    const e = (await postAdmin({accion: "correo_traer"})).traer || {};
+    guardarTraer(e); pintarTraer(e); seguirTraer();
+  }catch(x){
+    b.disabled = false;
+    m.hidden = false; m.style.color = "#ff9a86"; m.textContent = "No se pudo pedir: " + x.message;
+  }
+});
+pintarTraer(leerJSON("cp_traer", null));
 $("btnCpVolver").addEventListener("click", () => irMenu("cpMenuFact"));
 $("btnCpPorAprobar").addEventListener("click", abrirCola);
 
