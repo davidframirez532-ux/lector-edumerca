@@ -1259,8 +1259,20 @@ async function ignorarMargenLinea(l, reactivar){
       motivo = r.m;
     }
   }else if(!confirm("¿Volver a revisar el margen de " + l.nombre + "? La factura no se podrá aprobar hasta corregir el factor o ignorarlo.")) return;
-  const d = await conEspera("Guardando…", () => postAdmin({accion: "compra_margen_ignorar", id: sel.id, linea: l.n,
-    codigo: l.codigo, nombre: l.nombre, motivo, reactivar: !!reactivar}));
+  // También las otras líneas del mismo producto en esta factura que estén en el mismo estado
+  const iguales = (sel.lineas || []).filter(x => x !== l && x.n !== l.n && l.codigo && x.codigo === l.codigo &&
+    (reactivar ? !!x.margen_ignorado : !!x.margen_revisar));
+  const lineas = [l].concat(iguales);
+  const id = sel.id;
+  let d = null;
+  for(let i = 0; i < lineas.length; i++){
+    const x = lineas[i];
+    const r = await conEspera(lineas.length > 1 ? `Guardando ${i + 1} de ${lineas.length}…` : "Guardando…",
+      () => postAdmin({accion: "compra_margen_ignorar", id, linea: x.n,
+        codigo: x.codigo, nombre: x.nombre, motivo, reactivar: !!reactivar}));
+    if(!r) break;
+    d = r;
+  }
   if(d && d.factura) reemplazar(d.factura);
 }
 /* Total para comparar con el XML (lo que Lina busca en la factura): lo que sube a Siigo más o menos lo que va por
