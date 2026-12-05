@@ -2146,8 +2146,19 @@ $("cpDetPanel").addEventListener("click", async e => {
     fn: () => setTimeout(() => ignorarMargenLinea(l, true), 60)});
   if(MOSTRAR_IC_VENTA && l.ic_estado && l.ic_estado !== "igual") ops.push({t: l.ic_estado === "falta" ? "🧾 Agregar el impoconsumo a la venta" : "🧾 Actualizar el impoconsumo de la venta",
     sub: `${plata(l.ic_unidad)} por unidad, como trae la factura` + (l.ic_ficha ? ` (la ficha tiene ${plata(l.ic_ficha)})` : ""), fn: () => setTimeout(() => ponerIcVenta(l), 60)});
-  elegir(l.desc, ops);
+  elegir(l.desc, ops, costoLineaHtml(l));
 });
+/* Costo de la línea para la hoja de opciones: unitario × cantidad = total (sin IVA, y con IVA si tiene) */
+function costoLineaHtml(l){
+  const cant = Number(l.cant) || 0, base = Number(l.base) || 0;
+  if(!(cant > 0) || !base) return "";
+  const iva = Number(l.iva) || 0, uni = base / cant;
+  let h = `💲 Costo unitario <b>${plata(uni)}</b> × ${num(cant)} und = <b>${plata(base)}</b>` + (iva ? " <small>sin IVA</small>" : "");
+  if(iva) h += `<br><small>Con IVA ${num(iva)}%: ${plata(uni * (1 + iva / 100))} c/u · total ${plata(base * (1 + iva / 100))}</small>`;
+  if(l.codigo && Number(l.factor) > 0 && Number(l.factor) !== 1 && !l.sin_factor)
+    h += `<br><small>En Siigo (× ${l.factor < 1 ? "1/" + Math.round(1 / l.factor) : num(l.factor)}): ${plata(uni / l.factor)} por unidad de ${esc(l.nombre)}</small>`;
+  return h;
+}
 // Factura que se está subiendo: mientras tanto Aprobar queda bloqueado (un segundo toque subía la factura dos veces)
 let subiendoFC = null;
 $("btnCpAprobar").addEventListener("click", async () => {

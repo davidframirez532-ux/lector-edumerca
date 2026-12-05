@@ -430,6 +430,7 @@
 <div id="hoja" class="hoja" hidden>
   <div class="hoja-caja">
     <h3 id="hojaTitulo" style="margin:0 0 4px"></h3>
+    <div id="hojaInfo" hidden style="margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.22);font-size:.95rem;line-height:1.45"></div>
     <div id="hojaOpciones" style="display:flex;flex-direction:column;gap:8px"></div>
     <button class="sec" id="hojaCancelar" style="margin-top:6px">Cancelar</button>
   </div>
@@ -612,7 +613,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.7.25 · 5-dic-2026";
+const VERSION = "v2.7.30 · 5-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -3123,8 +3124,10 @@ async function registrarPedido(silencioso){
   }catch(e){ if(!silencioso) alert("No se pudo registrar: " + e.message); return false; }
 }
 /* Hoja de opciones genérica: elegir(titulo, [{t, sub, fn}]) */
-function elegir(titulo, opciones){
+// info (opcional): HTML ya escapado que se muestra debajo del título (ej. costo unitario de una línea de factura)
+function elegir(titulo, opciones, info){
   $("hojaTitulo").textContent = titulo;
+  $("hojaInfo").innerHTML = info || ""; $("hojaInfo").hidden = !info;
   $("hojaOpciones").innerHTML = "";
   opciones.forEach(o => {
     const b = document.createElement("button");
