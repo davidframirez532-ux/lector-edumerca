@@ -1001,10 +1001,12 @@ function pintarLista(){
     const u = ultimoDe(i);
     b.innerHTML = `<span class="cod"></span>
       <span class="nom"><span class="t"></span><small></small></span>
-      <span class="pre">$${pesos(i.p)}</span>`;
+      <span class="pre">$${pesos(i.p)}<small></small></span>`;
     b.querySelector(".cod").textContent = i.c || i.b;
     b.querySelector(".t").textContent = i.n;
-    const sm = b.querySelector("small");
+    const iv = ivaDe(i);
+    b.querySelector(".pre small").textContent = iv == null ? "" : iv ? `IVA ${num(iv)}%` : "excluido";
+    const sm = b.querySelector(".nom small");
     if(u){
       const n = nivel(u.f);
       sm.style.color = n.c;
@@ -1022,6 +1024,7 @@ function pintarLista(){
 function abrirLista(limpiar = true){
   $("tituloLista").textContent = "Catálogo completo";
   if(limpiar){ $("buscador").value = ""; categoria = ""; filtroExtra = ""; }
+  cmDatos = cmDatos || leerJSON("compras_datos", null);   // IVA de los que no lo traen en la lista de precios
   pintarChips(); pintarLista(); ir("lista"); tocarLista();
 }
 function tocarLista(){
@@ -3206,6 +3209,14 @@ function buscarEnLista(codigo){
   $("buscador").value = String(codigo).trim();
   abrirLista(false);
 }
+/* IVA del producto: el de la lista de precios; si no viene, el del producto con compras; si no tiene compras,
+   el del catálogo completo (iva_catalogo); null = no se sabe */
+function ivaDe(it, cp = datosCompraDe(it)){
+  if(it.iva != null) return it.iva;    // viene con la lista de precios (servidor v183+)
+  if(cp) return Number(cp.iva) || 0;
+  const ivaCat = (cmDatos && cmDatos.iva_catalogo) || {}, codIva = c => String(c || "").trim().replace(/\.0+$/, "").replace(/^0+(?=\d)/, "");
+  return [it.c, it.b].map(codIva).filter(c => c && ivaCat[c] != null).map(c => Number(ivaCat[c]) || 0)[0] ?? null;
+}
 function datosCompraDe(it){
   const cods = new Set([normCod(it.c), normCod(it.b)].filter(Boolean));
   return ((cmDatos && cmDatos.productos) || []).find(p => cods.has(normCod(p.codigo))) || null;
@@ -3234,19 +3245,14 @@ function pintarProducto(){
   const cp = datosCompraDe(it);
   const pm = provPorNit();
   const u = ultimoDe(it);
-  // IVA: el de la lista de precios; si no viene, el del producto con compras; si no tiene compras, el del catálogo completo (iva_catalogo); null = no se sabe
-  const ivaCat = (cmDatos && cmDatos.iva_catalogo) || {}, codIva = c => String(c || "").trim().replace(/\.0+$/, "").replace(/^0+(?=\d)/, "");
-  const ivaN = it.iva != null ? it.iva    // viene con la lista de precios (servidor v183+)
-    : cp ? Number(cp.iva) || 0 : [it.c, it.b].map(codIva).filter(c => c && ivaCat[c] != null).map(c => Number(ivaCat[c]) || 0)[0] ?? null;
-  const iva = ivaN || 0;
+  const iva = ivaDe(it, cp) || 0;   // el IVA se ve en la lista del catálogo; aquí solo sirve para los márgenes
   const psi = it.p ? it.p / (1 + iva / 100) : 0;
-  const ivaTxt = ivaN == null ? (cmDatos || prodError ? "IVA: sin dato" : "IVA: cargando…") : iva ? `IVA ${num(iva)}% · sin IVA ${plata(psi)}` : "Sin IVA (excluido)";
   let h = `<div class="bloque"><h3 style="margin-bottom:4px;justify-content:flex-start;gap:8px"><span style="flex:1">${esc(it.n)}</span>
       <button type="button" class="lapiz" id="btnProdEditar" title="Editar producto" aria-label="Editar producto">✏️</button></h3>
     <p class="nota" id="prodEstado" style="margin:0 0 4px" hidden></p>
     <p class="nota" style="margin:0">Código ${esc(it.c || "—")}${it.b && it.b !== it.c ? " · barras " + esc(it.b) : ""}${it.cat ? " · " + esc(it.cat) : ""}</p>
     <div class="grilla" style="margin-top:10px">
-      ${dato("Precio", plata(it.p), ivaTxt)}
+      ${dato("Precio", plata(it.p), "")}
       ${dato("En Siigo", it.q === null ? "—" : num(it.q), u ? "contado " + fechaHora(u.f) + " · " + num(u.r) + " und" : "nunca contado")}
       ${cp && cp.prom_dia ? dato("Vende", num(Math.round(cp.prom_dia * 10) / 10) + "/día", it.q > 0 ? "alcanza ~" + Math.floor(it.q / cp.prom_dia) + " días" : "") : ""}
     </div></div>`;
