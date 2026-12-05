@@ -448,6 +448,8 @@
   <div class="menu">
     <button class="ppal" id="btnActualizarSiigo">Actualizar inventario desde Siigo</button>
     <p id="msgAjustes" style="margin:0;text-align:center;opacity:.8;min-height:1.4em"></p>
+    <button class="ppal" id="btnCpTraerCorreo">Traer facturas del correo</button>
+    <p id="cpTraerEstado" style="margin:0;text-align:center;opacity:.8" hidden></p>
     <button class="ghost" id="btnCambiarQuien">Cambiar usuario</button>
     <button class="ghost" id="btnModoCliente">Salir del modo administración</button>
     <button class="ghost" id="btnCambiarUrl">Cambiar URL de Apps Script</button>
@@ -610,7 +612,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.7.15 · 5-dic-2026";
+const VERSION = "v2.7.20 · 5-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -4165,6 +4167,7 @@ $("marca").addEventListener("click", async ()=>{
     clearTimeout(tResultado); clearTimeout(tLista);
     $("msgAjustes").textContent = "";
     ir("ajustes");
+    if(window.reanudarTraer) reanudarTraer();   // compras.js: estado de "Traer facturas del correo"
   }
 });
 /* Versión de la app y del servidor de Apps Script (la que respondió la última vez que bajaron los precios) */

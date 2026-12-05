@@ -51,8 +51,6 @@ const html = `
     <button class="sec" id="btnCpActualizar" aria-label="Actualizar" style="font-size:1.3rem;padding:8px 14px">↻</button>
     <button class="sec" id="btnCpVolver">Volver</button></div>
   <p id="cpEstado" style="margin:0;font-size:.85rem;opacity:.85;text-align:center;min-height:1.2em"></p>
-  <button class="sec" id="btnCpTraerCorreo" style="width:100%;font-size:1rem;padding:10px">📧 Traer facturas del correo</button>
-  <p id="cpTraerEstado" style="margin:0;font-size:.82rem;opacity:.85;text-align:center" hidden></p>
   <div class="resumen" id="cpResumen"></div>
   <input class="buscador" id="cpBuscarCola" type="search" placeholder="Buscar proveedor, número o NIT" autocomplete="off" enterkeyhint="search">
   <div class="chips" id="cpChips"></div>
@@ -965,8 +963,6 @@ async function abrirCola(){
   pintarCola();
   pintarPorGuardar(false);
   revisarPorGuardar();
-  pintarTraer(leerJSON("cp_traer", null));
-  if(traerEnCurso(leerJSON("cp_traer", null))) seguirTraer(1000);   // quedó uno en curso: sigue preguntando
   await cargarCola(false);
 }
 async function cargarCola(actualizar){
@@ -1051,8 +1047,8 @@ $("cpBuscarCola").addEventListener("input", pintarCola);
 escucharFiltros("cpColaFiltros", fx.cola, pintarCola);
 $("btnCpActualizar").addEventListener("click", () => cargarCola(true));
 
-/* Botón "Traer facturas del correo": el servidor llama al puente (baja los correos nuevos de hoy) y vuelve a armar
-   esta lista, sin esperar a la madrugada. Tarda unos 5 a 10 minutos; la app pregunta cada 20 s cómo va. */
+/* Botón "Traer facturas del correo" (en Ajustes, debajo de Actualizar inventario): el servidor llama al puente
+   (baja los correos nuevos de hoy) y vuelve a armar la lista "Por aprobar", sin esperar a la madrugada. Tarda unos 5 a 10 minutos; la app pregunta cada 20 s cómo va. */
 const TRAER_PASOS = {pedido: "Empezando…", puente: "Bajando los correos nuevos…", cola: "Armando la lista de facturas…"};
 let traerTimer = null;
 const traerEnCurso = e => !!(e && TRAER_PASOS[e.estado]);
@@ -1060,7 +1056,7 @@ function pintarTraer(e){
   const b = $("btnCpTraerCorreo"), m = $("cpTraerEstado");
   const curso = traerEnCurso(e);
   b.disabled = curso;
-  b.textContent = curso ? "📧 Trayendo facturas del correo…" : "📧 Traer facturas del correo";
+  b.textContent = curso ? "Trayendo facturas del correo…" : "Traer facturas del correo";
   m.style.color = "";
   // Lo terminado solo se muestra el mismo día (si no, no se sabría de cuándo es)
   const hoy = new Date().toLocaleDateString("sv-SE");
@@ -1085,7 +1081,7 @@ function seguirTraer(ms){
       const e = (await postAdmin({accion: "correo_estado"})).traer || {};
       guardarTraer(e); pintarTraer(e);
       if(traerEnCurso(e)) seguirTraer();
-      else if(e.estado === "listo") cargarCola(false);     // la lista nueva ya está armada en el servidor
+      else if(e.estado === "listo") cargarCola(false);     // la lista nueva ya está armada en el servidor: se baja al celular
     }catch(x){ seguirTraer(); }                            // sin señal: se vuelve a intentar
   }, ms ?? 20000);
 }
@@ -1100,6 +1096,12 @@ $("btnCpTraerCorreo").addEventListener("click", async () => {
     m.hidden = false; m.style.color = "#ff9a86"; m.textContent = "No se pudo pedir: " + x.message;
   }
 });
+// Al abrir Ajustes: muestra el último resultado y, si quedó uno en curso, sigue preguntando
+window.reanudarTraer = () => {
+  const e = leerJSON("cp_traer", null);
+  pintarTraer(e);
+  if(traerEnCurso(e)) seguirTraer(1000);
+};
 pintarTraer(leerJSON("cp_traer", null));
 $("btnCpVolver").addEventListener("click", () => irMenu("cpMenuFact"));
 $("btnCpPorAprobar").addEventListener("click", abrirCola);
