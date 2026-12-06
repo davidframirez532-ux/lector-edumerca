@@ -613,7 +613,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.7.40 · 5-dic-2026";
+const VERSION = "v2.7.45 · 6-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -2069,11 +2069,33 @@ function bloqueDetalle(det, dia, necesario){
     return `<div class="bloque"><h3>Ventas por hora <small>${dia}</small></h3><p class="nota" style="margin:0">Sin ventas registradas ${dia}${
       dia === "hoy" ? ". Si ya se vendió, toca ↻ para traer las ventas de hoy, o mira <b>Ayer</b>." : "."}</p></div>`;
   const maxC = Math.max(...cats.map(c => c.ventas), 1);
+  // Cuánto pesa cada categoría: % de la venta del día y % de la ganancia ("deja") del día
+  const totV = cats.reduce((t, c) => t + (Number(c.ventas) || 0), 0);
+  const conCosto = cats.filter(c => c.margen != null && Number(c.margen_pct));
+  const totDeja = conCosto.reduce((t, c) => t + Number(c.margen), 0);
+  const baseCosto = c => Number(c.margen) / (Number(c.margen_pct) / 100);     // lo vendido que tiene costo
+  const totBase = conCosto.reduce((t, c) => t + baseCosto(c), 0);
+  const pv = c => totV ? c.ventas / totV * 100 : 0, pd = c => totDeja ? Number(c.margen) / totDeja * 100 : 0;
+  const masVende = cats.slice().sort((a, b) => b.ventas - a.ventas)[0];
+  const masDeja = conCosto.slice().sort((a, b) => b.margen - a.margen)[0];
+  // Lo que ganarías de más si cada categoría bajo el necesario llegara a ese margen: la de más plata es la que importa
+  const faltan = necesario == null ? [] : conCosto.filter(c => c.margen_pct < necesario)
+    .map(c => ({c, extra: baseCosto(c) * (necesario - c.margen_pct) / 100})).sort((a, b) => b.extra - a.extra);
+  const p0 = v => Math.round(v) + "%";
+  let resumen = `<div style="background:rgba(0,0,0,.18);border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:.9rem;line-height:1.45">`;
+  if(masVende) resumen += `<div>🛒 La que más vende: <b>${esc(masVende.categoria)}</b> · ${p0(pv(masVende))} de la venta</div>`;
+  if(masDeja) resumen += `<div>💰 La que más deja: <b>${esc(masDeja.categoria)}</b> · ${plata(masDeja.margen)} (${p0(pd(masDeja))} de la ganancia)</div>`;
+  if(totBase) resumen += `<div>📊 Todo el día: deja ${plata(totDeja)} · margen ${pctTxt(totDeja / totBase * 100)}${
+    necesario != null ? ` (necesitas ${pctTxt(necesario)})` : ""}</div>`;
+  if(faltan.length) resumen += `<div style="margin-top:4px">👉 Si <b>${esc(faltan[0].c.categoria)}</b> dejara el ${pctTxt(necesario)}, ganarías <b>${plata(faltan[0].extra)}</b> más ${dia}${
+    faltan.length > 1 ? `; ${esc(faltan[1].c.categoria)}, ${plata(faltan[1].extra)}` : ""}. Ahí es donde más rinde subir el margen.</div>`;
+  resumen += `</div>`;
   let h = `<div class="bloque"><h3>Por categoría <small>${dia}</small></h3>${necesario != null
-    ? `<p class="nota" style="margin:0 0 6px">"Deja" es la ganancia de lo vendido que tiene costo registrado (sin IVA). En rojo, el margen por debajo del ${pctTxt(necesario)} que necesitas en promedio.</p>` : ""}` + cats.map(c =>
+    ? `<p class="nota" style="margin:0 0 6px">"Deja" es la ganancia de lo vendido que tiene costo registrado (sin IVA). En rojo, el margen por debajo del ${pctTxt(necesario)} que necesitas en promedio. Un margen alto sirve poco si la categoría vende poco: mira cuánto <b>pesa</b> en la venta y en la ganancia.</p>` : ""}` + resumen + cats.map(c =>
     `<div class="fila-dato" style="display:block"><div style="display:flex;justify-content:space-between;gap:10px">
       <span>${esc(c.categoria)}</span><b>${plata(c.ventas)}</b></div>
       <small style="opacity:.85">${c.margen != null ? `deja ${plata(c.margen)} · margen <span style="font-weight:700;color:${necesario != null && c.margen_pct < necesario ? "var(--rojo)" : "inherit"}">${c.margen_pct}%</span>` : "sin costo registrado"}</small>
+      <small style="display:block;opacity:.85">pesa ${p0(pv(c))} de la venta${c.margen != null && totDeja ? ` · ${p0(pd(c))} de la ganancia` : ""}</small>
       <div class="barra-h" style="width:${Math.max(2, c.ventas / maxC * 100)}%"></div></div>`).join("") + `</div>`;
   h += horas.length ? `<div class="bloque" id="bloqueHoras">${htmlHoras(horas, dia)}</div>`
     : `<div class="bloque"><h3>Ventas por hora <small>${dia}</small></h3><p class="nota" style="margin:0">Las ventas de este día no traen la hora. Toca ↻ para recalcular.</p></div>`;
