@@ -1315,12 +1315,12 @@ function pintarDetalle(){
     </div></div>`;
   const pagos = nota ? [] : (cola.pagos || []);
   if(pagos.length){
-    if(!f.pagoElegido) f.pagoElegido = f.pago;
+    if(!f.pagoElegido) f.pagoElegido = pagoDe(f);
     const pg = pagos.find(x => x.id === Number(f.pagoElegido)) || pagos[0];
-    h += `<div class="bloque"><h3>¿Cómo la pagaste? <small>sugerido: ${esc(f.pago_origen || "")}</small></h3>
+    h += `<div class="bloque"><h3>¿Cómo la pagaste? <small>siempre arranca de contado · cámbiala si fue a crédito</small></h3>
       <div style="display:flex;flex-direction:column;gap:6px">` + pagos.map(x =>
         `<button class="chip" data-pago="${x.id}" aria-pressed="${x.id === pg.id}" style="text-transform:none;text-align:left">${esc(x.nombre)}</button>`).join("") +
-      `</div><p class="nota">${pg.credito ? "Queda como cuenta por pagar, vence " + fechaTxt(f.vence) + ". La marcas pagada en Proveedores cuando le pagues al repartidor."
+      `</div><p class="nota">${pg.credito ? `<b style="color:#ffd23f">⚠ A crédito: queda en Siigo como cuenta por pagar, vence ${fechaTxt(f.vence)}.</b> ` + esc(AVISO_CREDITO)
         : "Se registra en Siigo pagada con " + (/transfer/i.test(pg.nombre) ? "Pagos por cuenta bancaria" : "Efectivo") + ", sin cuenta por pagar. Queda pagada también en Proveedores."}</p></div>`;
   }
   const malTer = (f.conciliacion || []).find(c => !c.ok && /proveedor no existe|solo como CLIENTE|INACTIVO/i.test(c.texto));
@@ -2268,7 +2268,7 @@ async function aprobarFactura(f){
     abrirNotas();
     return;
   }
-  const pg = (cola.pagos || []).find(x => x.id === Number(f.pagoElegido || f.pago)) || {nombre: "", credito: true};
+  const pg = (cola.pagos || []).find(x => x.id === pagoDe(f)) || {nombre: "", credito: true};
   const t = f.totales;
   const avisos = (f.conciliacion || []).filter(c => c.aviso);
   if(!confirm(`¿Subir a Siigo la factura ${f.numero} de ${f.proveedor}?\n\nTotal ${plata(t.total)}` +
@@ -2277,9 +2277,9 @@ async function aprobarFactura(f){
     (t.impoconsumo_pendiente ? `\n+ impoconsumo ${plata(t.impoconsumo_pendiente)} que agregas tú en Siigo = ${plata(t.total_final)}` : "") +
     (t.prueba_ic ? `\n🧪 Lleva 1 LINEA DE PRUEBA ($2,19) para poder poner los impuestos en Siigo: bórrala al ajustar.` : "") +
     `\nForma de pago: ${pg.nombre}\n` +
-    (pg.credito ? `Queda como cuenta por pagar, vence ${fechaTxt(f.vence)}.` : `Queda PAGADA con ${pg.nombre.replace("Contado · ", "")}.`) +
+    (pg.credito ? `⚠ A CRÉDITO: queda como cuenta por pagar, vence ${fechaTxt(f.vence)}.\n${AVISO_CREDITO}` : `Queda PAGADA con ${pg.nombre.replace("Contado · ", "")}.`) +
     `\n\nNo se envía a la DIAN.`)) return;
-  let d = await conEspera("Revisando en Siigo y subiendo…", () => postAdmin({accion: "compra_aprobar", id: f.id, pago: f.pagoElegido || f.pago}));
+  let d = await conEspera("Revisando en Siigo y subiendo…", () => postAdmin({accion: "compra_aprobar", id: f.id, pago: pagoDe(f)}));
   // Ya estaba en Siigo: no se subió nada. Se pregunta qué hacer (la que existe NUNCA se borra)
   if(d && d.duplicada){
     reemplazar(d.factura);
@@ -2296,7 +2296,7 @@ async function aprobarFactura(f){
       return;
     }
     if(!confirm(`¿Seguro? Vas a crear OTRA compra de la factura ${f.numero} en Siigo.\n\nYa existe:\n${lista}\n\nNinguna se borra: quedarán las dos y tendrás que borrar una a mano.`)) return;
-    d = await conEspera("Subiendo a Siigo…", () => postAdmin({accion: "compra_aprobar", id: f.id, pago: f.pagoElegido || f.pago, forzar: true}));
+    d = await conEspera("Subiendo a Siigo…", () => postAdmin({accion: "compra_aprobar", id: f.id, pago: pagoDe(f), forzar: true}));
   }
   if(!d){
     // Siigo no deja usar el tercero como proveedor: ofrecer habilitarlo ahí mismo
@@ -2315,6 +2315,7 @@ async function aprobarFactura(f){
   alert(`${d.cuadra ? "✅" : "⚠"} Creada en Siigo: ${d.nombre} · ${d.pago}` +
     (d.recibo ? `\nRecibo de pago: ${d.recibo} (pagada)` : "") +
     (d.recibo_nota ? `\n⚠ No se creó recibo de pago: ${d.recibo_nota}.` : "") +
+    (d.credito ? `\n\n⚠ Quedó A CRÉDITO. ${AVISO_CREDITO}` : "") +
     (!d.credito ? `\nQuedó pagada con ${String(d.pago || "").replace("Contado · ", "")}.` : "") +
     (ic ? `\n\n⚖ FALTA EL IMPOCONSUMO (${plata((ic.lineas || []).reduce((t, x) => t + x.valor, 0))}). Quedó en ` +
       `Facturas → Pendientes por ajuste de impuestos, con el paso a paso para hacerlo en Siigo. Total final ${plata(ic.total_final)}.` +
@@ -2557,11 +2558,24 @@ function datosImgFactura(f){
     afecta: f.referencia ? f.referencia + (f.compra_afectada ? " (" + f.compra_afectada + " en Siigo)" : " (no está en Siigo)") : "",
     motivo: f.motivo_nota || "", fecha: f.fecha, vence: "", pago: "", doc: "", lineas: f.guia, observaciones: f.observaciones || "",
     tot: totalesGuia(f.guia), nombre: `NC__${f.fecha}__${f.numero}__${f.nit}`, id_siigo: "", tipo: "NC"};
-  const pg = ((cola && cola.pagos) || []).find(x => x.id === Number(f.pagoElegido || f.pago)) || {};
+  const pg = ((cola && cola.pagos) || []).find(x => x.id === pagoDe(f)) || {};
   return {proveedor: f.proveedor, nit: f.nit, factura: partirFactura(f.numero, f.prefijo, f.numero_prov), fecha: f.fecha,
     vence: pg.credito ? f.vence : "", pago: pg.nombre || "", doc: "", lineas: f.guia, observaciones: f.observaciones || "",
     tot: totalesGuia(f.guia), nombre: `${f.fecha}__${f.numero}__${f.nit}`, id_siigo: ""};
 }
+/* Forma de pago con la que arranca cada factura: SIEMPRE contado (desde dic-2026). Si la última vez con ese
+   proveedor fue contado por transferencia, se respeta; si el servidor sugiere crédito, se cambia a contado · efectivo.
+   Se puede cambiar a crédito a mano en "¿Cómo la pagaste?". */
+function pagoDe(f){
+  if(f.pagoElegido) return Number(f.pagoElegido);
+  const pagos = (cola && cola.pagos) || [];
+  const sug = pagos.find(x => x.id === Number(f.pago));
+  if(sug && !sug.credito) return sug.id;
+  const c = pagos.find(x => !x.credito);
+  return c ? c.id : Number(f.pago);
+}
+const AVISO_CREDITO = "Después, cuando le pagues al proveedor, tienes que pasarla a PAGADA en Siigo: Facturas → Ver todas las facturas → " +
+  "tócala → \"Crear recibo de pago\" (así queda pagada en Siigo y en Proveedores). Si no, sigue apareciendo como deuda.";
 function datosImgAjuste(c){
   return {proveedor: c.proveedor, nit: c.nit, factura: partirFactura(c.factura), fecha: c.fecha_factura,
     vence: c.vence && c.vence !== c.fecha_factura ? c.vence : "", pago: c.pago || "", doc: c.doc, lineas: c.guia,
