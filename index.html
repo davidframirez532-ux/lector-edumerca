@@ -2063,13 +2063,25 @@ function detalleCostoAl(x){
   }
   return cmp + `<small style="display:block;font-size:.85rem;margin-top:2px">${partes.join(" · ")}</small>`;
 }
-function bloqueDetalle(det, dia, necesario){
-  const cats = det.por_categoria || [], top = det.top_productos || [], horas = det.por_hora || [];
-  if(!cats.length && !top.length)
-    return `<div class="bloque"><h3>Ventas por hora <small>${dia}</small></h3><p class="nota" style="margin:0">Sin ventas registradas ${dia}${
-      dia === "hoy" ? ". Si ya se vendió, toca ↻ para traer las ventas de hoy, o mira <b>Ayer</b>." : "."}</p></div>`;
+/* Por categoría: el día (hoy / ayer) o el negocio en un período (mes, 30 y 90 días, de k.categorias del servidor) */
+let catPeriodo = null;   // null = 30 días si el servidor ya los tiene; si no, el día
+const CAT_PERIODOS = [["dia", "Día"], ["mes", "Mes"], ["d30", "30 días"], ["d90", "90 días"]];
+function htmlCategorias(k, dia, necesario){
+  const per = (k || {}).categorias || null;
+  const hay = x => per && per[x] && per[x].dias > 0;
+  let sel = catPeriodo || (hay("d30") ? "d30" : "dia");
+  if(sel !== "dia" && !hay(sel)) sel = "dia";
+  const P = sel === "dia" ? null : per[sel];
+  const cats = sel === "dia" ? (((k || {})[diaKpi + "_detalle"] || {}).por_categoria || []) : P.por_categoria || [];
+  const etiqueta = sel === "dia" ? dia : sel === "mes" ? "en el mes" : `en ${sel === "d30" ? 30 : 90} días`;
+  let h = `<h3>Por categoría <small>${sel === "dia" ? dia : `${dmy(P.desde).slice(0, 5)} a ${dmy(P.hasta).slice(0, 5)}`}</small></h3>`;
+  if(per) h += `<div class="seg" style="background:var(--verde);margin-bottom:8px">${CAT_PERIODOS.map(([v, t]) =>
+    `<button data-catp="${v}" aria-pressed="${v === sel}"${v !== "dia" && !hay(v) ? " disabled style=\"opacity:.4\"" : ""}>${t}</button>`).join("")}</div>`;
+  if(P && P.dias < (sel === "d90" ? 85 : sel === "d30" ? 28 : 0))
+    h += `<p class="nota" style="margin:0 0 6px">Por ahora hay ${P.dias} días guardados. Se completa solo cada día (o de una vez corriendo <b>reconstruirKpis</b> en el servidor).</p>`;
+  if(!cats.length) return h + `<p class="nota" style="margin:0">Sin ventas ${etiqueta}.</p>`;
   const maxC = Math.max(...cats.map(c => c.ventas), 1);
-  // Cuánto pesa cada categoría: % de la venta del día y % de la ganancia ("deja") del día
+  // Cuánto pesa cada categoría: % de la venta y % de la ganancia ("deja") del período
   const totV = cats.reduce((t, c) => t + (Number(c.ventas) || 0), 0);
   const conCosto = cats.filter(c => c.margen != null && Number(c.margen_pct));
   const totDeja = conCosto.reduce((t, c) => t + Number(c.margen), 0);
@@ -2082,21 +2094,31 @@ function bloqueDetalle(det, dia, necesario){
   const faltan = necesario == null ? [] : conCosto.filter(c => c.margen_pct < necesario)
     .map(c => ({c, extra: baseCosto(c) * (necesario - c.margen_pct) / 100})).sort((a, b) => b.extra - a.extra);
   const p0 = v => Math.round(v) + "%";
-  let resumen = `<div style="background:rgba(0,0,0,.18);border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:.9rem;line-height:1.45">`;
-  if(masVende) resumen += `<div>🛒 La que más vende: <b>${esc(masVende.categoria)}</b> · ${p0(pv(masVende))} de la venta</div>`;
-  if(masDeja) resumen += `<div>💰 La que más deja: <b>${esc(masDeja.categoria)}</b> · ${plata(masDeja.margen)} (${p0(pd(masDeja))} de la ganancia)</div>`;
-  if(totBase) resumen += `<div>📊 Todo el día: deja ${plata(totDeja)} · margen ${pctTxt(totDeja / totBase * 100)}${
+  h += necesario != null ? `<p class="nota" style="margin:0 0 6px">"Deja" es la ganancia de lo vendido que tiene costo registrado (sin IVA). En rojo, el margen por debajo del ${pctTxt(necesario)} que necesitas en promedio. Un margen alto sirve poco si la categoría vende poco: mira cuánto <b>pesa</b> en la venta y en la ganancia.</p>` : "";
+  h += `<div style="background:rgba(0,0,0,.18);border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:.9rem;line-height:1.45">`;
+  if(masVende) h += `<div>🛒 La que más vende: <b>${esc(masVende.categoria)}</b> · ${p0(pv(masVende))} de la venta</div>`;
+  if(masDeja) h += `<div>💰 La que más deja: <b>${esc(masDeja.categoria)}</b> · ${plata(masDeja.margen)} (${p0(pd(masDeja))} de la ganancia)</div>`;
+  if(totBase) h += `<div>📊 Todo junto: vende ${plata(totV)} · deja ${plata(totDeja)} · margen ${pctTxt(totDeja / totBase * 100)}${
     necesario != null ? ` (necesitas ${pctTxt(necesario)})` : ""}</div>`;
-  if(faltan.length) resumen += `<div style="margin-top:4px">👉 Si <b>${esc(faltan[0].c.categoria)}</b> dejara el ${pctTxt(necesario)}, ganarías <b>${plata(faltan[0].extra)}</b> más ${dia}${
+  if(faltan.length) h += `<div style="margin-top:4px">👉 Si <b>${esc(faltan[0].c.categoria)}</b> dejara el ${pctTxt(necesario)}, ganarías <b>${plata(faltan[0].extra)}</b> más ${etiqueta}${
     faltan.length > 1 ? `; ${esc(faltan[1].c.categoria)}, ${plata(faltan[1].extra)}` : ""}. Ahí es donde más rinde subir el margen.</div>`;
-  resumen += `</div>`;
-  let h = `<div class="bloque"><h3>Por categoría <small>${dia}</small></h3>${necesario != null
-    ? `<p class="nota" style="margin:0 0 6px">"Deja" es la ganancia de lo vendido que tiene costo registrado (sin IVA). En rojo, el margen por debajo del ${pctTxt(necesario)} que necesitas en promedio. Un margen alto sirve poco si la categoría vende poco: mira cuánto <b>pesa</b> en la venta y en la ganancia.</p>` : ""}` + resumen + cats.map(c =>
+  h += `</div>`;
+  return h + cats.map(c =>
     `<div class="fila-dato" style="display:block"><div style="display:flex;justify-content:space-between;gap:10px">
       <span>${esc(c.categoria)}</span><b>${plata(c.ventas)}</b></div>
       <small style="opacity:.85">${c.margen != null ? `deja ${plata(c.margen)} · margen <span style="font-weight:700;color:${necesario != null && c.margen_pct < necesario ? "var(--rojo)" : "inherit"}">${c.margen_pct}%</span>` : "sin costo registrado"}</small>
-      <small style="display:block;opacity:.85">pesa ${p0(pv(c))} de la venta${c.margen != null && totDeja ? ` · ${p0(pd(c))} de la ganancia` : ""}</small>
-      <div class="barra-h" style="width:${Math.max(2, c.ventas / maxC * 100)}%"></div></div>`).join("") + `</div>`;
+      <small style="display:block;opacity:.85">pesa ${p0(pv(c))} de la venta${c.margen != null && totDeja ? ` · ${p0(pd(c))} de la ganancia` : ""}${
+        c.cobertura_costos_pct != null && c.cobertura_costos_pct < 80 ? ` · costo registrado en el ${p0(c.cobertura_costos_pct)} de lo vendido` : ""}</small>
+      <div class="barra-h" style="width:${Math.max(2, c.ventas / maxC * 100)}%"></div></div>`).join("");
+}
+function bloqueDetalle(det, dia, necesario){
+  const top = det.top_productos || [], horas = det.por_hora || [];
+  const hayPer = !!(kpis || {}).categorias;
+  if(!(det.por_categoria || []).length && !top.length)
+    return (hayPer ? `<div class="bloque" id="bloqueCats">${htmlCategorias(kpis, dia, necesario)}</div>` : "") +
+      `<div class="bloque"><h3>Ventas por hora <small>${dia}</small></h3><p class="nota" style="margin:0">Sin ventas registradas ${dia}${
+      dia === "hoy" ? ". Si ya se vendió, toca ↻ para traer las ventas de hoy, o mira <b>Ayer</b>." : "."}</p></div>`;
+  let h = `<div class="bloque" id="bloqueCats">${htmlCategorias(kpis, dia, necesario)}</div>`;
   h += horas.length ? `<div class="bloque" id="bloqueHoras">${htmlHoras(horas, dia)}</div>`
     : `<div class="bloque"><h3>Ventas por hora <small>${dia}</small></h3><p class="nota" style="margin:0">Las ventas de este día no traen la hora. Toca ↻ para recalcular.</p></div>`;
   h += `<div class="bloque"><h3>Más vendidos <small>${dia}</small></h3>` + top.map((p, i) =>
@@ -3599,6 +3621,11 @@ $("kpiPanel").addEventListener("click", e => {
   if(b.dataset.horas === "dia"){ horaDesde = 0; horaHasta = 23; }
   if(b.dataset.horas === "abierto" && horas.length){ horaDesde = Math.min(...horas.map(x => x.hora)); horaHasta = Math.max(...horas.map(x => x.hora)); }
   repintarHoras();
+});
+$("kpiPanel").addEventListener("click", e => {
+  const b = e.target.closest("button[data-catp]"); if(!b || !kpis || b.disabled) return;
+  catPeriodo = b.dataset.catp;
+  $("bloqueCats").innerHTML = htmlCategorias(kpis, diaKpi === "hoy" ? "hoy" : "ayer", margenNecesario(kpis));
 });
 $("kpiPanel").addEventListener("click", e => {
   const b = e.target.closest("[data-hist]"); if(!b || !kpis) return;
