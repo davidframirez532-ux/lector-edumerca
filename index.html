@@ -2400,7 +2400,7 @@ async function recargarProveedores(desdeSiigo){
   }
 }
 function pintarProveedores(){
-  const filtros = [["", "Activos"], ["si", "Abastos"], ["no", "No abastos"], ["?", "Sin definir"], ["$", "Por pagar"],
+  const filtros = [["", "Activos"], ["si", "Abastos"], ["no", "No abastos"], ["$", "Por pagar"],
     ["viejo", "Sin compras 6 meses"], ["off", "Inactivos"]];
   $("provChips").innerHTML = filtros.map(([k, t]) => {
     const n = provs.filter(p => provPasa(p, k)).length;
@@ -2416,7 +2416,7 @@ function pintarProveedores(){
   }
   $("provItems").innerHTML = lista.length ? lista.map(p => {
     const ab = (p.inactivo ? '<span class="etq gris">inactivo</span>' : "") +
-      (p.abastos === true ? '<span class="etq">abastos</span>' : p.abastos === null ? '<span class="etq gris">sin definir</span>' : "");
+      (p.abastos === true ? '<span class="etq">abastos</span>' : "");
     const meses = mesesSinComprar(p);
     const prodQ = q ? (p.items || []).filter(it => normal(it.producto + " " + it.codigo).includes(q)).slice(0, 3) : [];
     const partes = [];
@@ -2442,8 +2442,7 @@ function provPasa(p, f){
   if(p.inactivo) return false;          // los inactivos solo salen en su filtro
   if(f === "viejo") return mesesSinComprar(p) >= 6;
   if(f === "si") return p.abastos === true;
-  if(f === "no") return p.abastos === false;
-  if(f === "?") return p.abastos === null || p.abastos === undefined;
+  if(f === "no") return p.abastos !== true;   // todo el que no esté marcado como abastos
   if(f === "$") return p.pendiente > 0;
   return true;
 }
@@ -2467,8 +2466,9 @@ let provVolver = "proveedores";
 function abrirProveedor(p, volver){
   provVolver = volver || "proveedores";
   provSel = p ? JSON.parse(JSON.stringify(p)) :
-    {nit:"", nombre:"", abastos:true, dias_visita:"", dias_entrega:"", contacto:"", telefono:"", observaciones:"",
+    {nit:"", nombre:"", abastos:false, dias_visita:"", dias_entrega:"", contacto:"", telefono:"", observaciones:"",
      frecuencia:1, pedido_minimo:0, items:[], facturas:[], pedidos:[], nuevo:true};
+  provSel.abastos = provSel.abastos === true;   // sin marcar = no abastos
   provSel.dias = diasVisita(provSel.dias_visita);
   provSel.diasEnt = diasVisita(provSel.dias_entrega);
   $("provTitulo").textContent = p ? "Proveedor" : "Nuevo proveedor";
@@ -2495,7 +2495,7 @@ function chipsDias(id, dias){
 }
 function pintarProveedor(){
   const p = provSel;
-  const seg = [[true, "Abastos"], [false, "No abastos"], [null, "Sin definir"]].map(([v, t]) =>
+  const seg = [[true, "Abastos"], [false, "No abastos"]].map(([v, t]) =>
     `<button data-ab="${v}" aria-pressed="${p.abastos === v}">${t}</button>`).join("");
   const segFrec = FRECUENCIAS.map(([v, t]) =>
     `<button data-frec="${v}" aria-pressed="${Number(p.frecuencia || 1) === v}">${t}</button>`).join("");
@@ -2612,7 +2612,7 @@ $("provFicha").addEventListener("click", async e => {
   if(!ab && !dia && !diaE && !fr) return;
   const scroll = $("provFicha").scrollTop;
   leerFichaProveedor();
-  if(ab) provSel.abastos = ab.dataset.ab === "true" ? true : ab.dataset.ab === "false" ? false : null;
+  if(ab) provSel.abastos = ab.dataset.ab === "true";
   const alternar = (lista, i) => lista.includes(i) ? lista.filter(x => x !== i) : lista.concat(i);
   if(dia) provSel.dias = alternar(provSel.dias, Number(dia.dataset.dia));
   if(diaE) provSel.diasEnt = alternar(provSel.diasEnt, Number(diaE.dataset.dia));
