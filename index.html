@@ -613,7 +613,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.7.75 · 8-dic-2026";
+const VERSION = "v2.7.80 · 8-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -632,9 +632,57 @@ const $ = id => document.getElementById(id);
 const fetchOriginal = window.fetch.bind(window);
 window.fetch = (url, op) => {
   const u = typeof url === "string" ? url : (url && url.url) || "";
-  if(/script\.google(usercontent)?\.com/.test(u)) op = Object.assign({credentials:"omit", redirect:"follow"}, op || {});
+  if(/script\.google(usercontent)?\.com/.test(u)){
+    op = Object.assign({credentials:"omit", redirect:"follow"}, op || {});
+    if(String(op.method || "").toUpperCase() === "POST" && typeof url === "string") return fetchConRespaldo(url, op);
+  }
   return fetchOriginal(url, op);
 };
+/* Que no se corte al salir de la app: los envíos al servidor (POST) los hace el service worker (sw.js), que sigue
+   trabajando aunque la app quede en segundo plano o el celular congele la página. Guarda la respuesta con un número
+   (rid); si a la página se le cortó la llamada mientras estaba afuera, al volver la recoge de ahí en vez de fallar.
+   El servidor no usa el ?rid= (lee solo el cuerpo). Sin service worker la llamada va directa, como antes. */
+const RID_KEY = "rid_en_curso";
+async function fetchConRespaldo(url, op){
+  if(!(navigator.serviceWorker && navigator.serviceWorker.controller)) return fetchOriginal(url, op);
+  const rid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  let accion = ""; try{ accion = JSON.parse(op.body).accion || ""; }catch(e){}
+  ridAnotar(rid, accion);
+  let salio = document.hidden;
+  const marcar = () => { if(document.hidden) salio = true; };
+  document.addEventListener("visibilitychange", marcar);
+  try{
+    const r = await fetchOriginal(url + (url.includes("?") ? "&" : "?") + "rid=" + rid, op);
+    ridQuitar(rid, true);
+    return r;
+  }catch(e){
+    // Se acabó el tiempo con la app a la vista: es un "no respondió" de verdad
+    if(e.name === "AbortError" && !salio && !document.hidden){ ridQuitar(rid, true); throw e; }
+    const r = await ridRecoger(rid);
+    ridQuitar(rid, true);
+    if(r) return r;
+    throw e;
+  }finally{ document.removeEventListener("visibilitychange", marcar); }
+}
+/* Respuesta guardada por el service worker (si sigue en camino, espera a que llegue; máximo 6 min, lo que dura Apps Script) */
+async function ridRecoger(rid){
+  try{
+    const r = await Promise.race([fetchOriginal("./__respuesta?rid=" + rid, {cache: "no-store"}),
+      new Promise(ok => setTimeout(() => ok(null), 6.5 * 60000))]);
+    return r && r.ok && r.headers.get("X-Respaldo") === "1" ? r : null;
+  }catch(e){ return null; }
+}
+function ridLista(){ try{ return JSON.parse(localStorage.getItem(RID_KEY) || "{}") || {}; }catch(e){ return {}; } }
+function ridAnotar(rid, accion){
+  const l = ridLista();
+  Object.keys(l).forEach(k => { if(Date.now() - l[k].t > 86400000) delete l[k]; });
+  l[rid] = {a: accion, t: Date.now()};
+  try{ localStorage.setItem(RID_KEY, JSON.stringify(l)); }catch(e){}
+}
+function ridQuitar(rid, borrarCopia){
+  const l = ridLista(); delete l[rid]; try{ localStorage.setItem(RID_KEY, JSON.stringify(l)); }catch(e){}
+  if(borrarCopia) fetchOriginal("./__respuesta?borrar=1&rid=" + rid, {cache: "no-store"}).catch(() => {});
+}
 const ESCRIBIBLES = ["transferencias","lista","conteoItem","ajustes","ajustar","fijos","proveedores","proveedor","abastos","pedido"];
 const estado = $("estado"), entrada = $("entrada");
 let catalogo = new Map(), productos = [], sinCodigo = new Set(), categoria = "", filtroExtra = "";
@@ -4295,6 +4343,28 @@ document.addEventListener("visibilitychange", ()=>{
 });
 window.addEventListener("online", descargarCatalogo);
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+/* El celular cerró la app con algo enviándose: se cuenta cómo terminó (lo que se guardó en el service worker) */
+const NOMBRES_ENVIO = {compra_aprobar: "Subir factura a Siigo", producto_crear: "Crear producto en Siigo",
+  producto_precio: "Cambiar precio en Siigo", ds_crear: "Documento soporte", compra_recibo: "Recibo de pago",
+  pos_facturar: "Facturar cuentas del POS en Siigo", pos_guardar: "Guardar cuenta del POS", pos_anular: "Anular cuenta del POS",
+  desarme_registrar: "Registrar desarme", desarme_editar: "Corregir desarme", transferencias_cuadre: "Cuadre de transferencias",
+  proveedores_actualizar: "Actualizar proveedores desde Siigo", plantilla: "Plantilla de ajustes", compra_imagen: "Subir foto de factura"};
+async function revisarEnviosCortados(){
+  const l = ridLista(), rids = Object.keys(l);
+  if(!rids.length || !navigator.serviceWorker.controller) return;
+  const lineas = [];
+  for(const rid of rids){
+    const nombre = NOMBRES_ENVIO[l[rid].a];
+    const r = await ridRecoger(rid);
+    ridQuitar(rid, true);
+    if(!nombre) continue;                              // consultas: no hace falta avisar
+    if(!r){ lineas.push(`• ${nombre}: ⚠ no se sabe si terminó. Revisa antes de repetirlo.`); continue; }
+    let d = {}; try{ d = JSON.parse(await r.text()); }catch(e){}
+    lineas.push(`• ${nombre}: ` + (d.ok ? "✅ terminó bien" + (d.nombre ? " · " + d.nombre : "") : "❌ " + (d.error || "no se pudo")));
+  }
+  if(lineas.length) alert("Mientras la app estaba cerrada:\n\n" + lineas.join("\n"));
+}
+if("serviceWorker" in navigator) navigator.serviceWorker.ready.then(() => setTimeout(revisarEnviosCortados, 1500)).catch(()=>{});
 
 /* ---------- Arranque ---------- */
 setTimeout(soltarTeclado, 100);
