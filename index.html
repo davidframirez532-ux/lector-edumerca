@@ -613,7 +613,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.7.70 · 8-dic-2026";
+const VERSION = "v2.7.75 · 8-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -1837,6 +1837,8 @@ function tablaMargenVenta(u, k, actual, necesario){
 }
 function bloqueUtilidad(u, k){
   let h = `<div class="bloque"><h3>Utilidad del mes <button class="sec chico" id="btnFijos">Costos fijos</button></h3>`;
+  const mh = (k.mes || {}).hasta;  // el servidor calcula el mes hasta ayer (días completos)
+  if(mh) h += `<p class="nota" style="margin:-4px 0 10px">📅 Con las ventas hasta ayer (${fechaTxt(mh)}). Lo de hoy no se cuenta todavía.</p>`;
   if(!u || u.error){
     h += `<p class="nota" style="margin:0">${esc((u && u.error) || "Sin datos todavía.")}</p>`;
   }else if(u.utilidad_a_la_fecha == null){
