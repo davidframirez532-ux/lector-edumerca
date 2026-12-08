@@ -1,6 +1,6 @@
 // Service worker: permite instalar la app y abrirla aunque no haya internet.
 // Los precios NO se guardan aquí (los maneja la página con su copia local).
-const CACHE = "lector-edumerca-v119";
+const CACHE = "lector-edumerca-v120";
 const RESPUESTAS = "lector-respuestas";   // respuestas del servidor guardadas un día (ver fetchConRespaldo en index.html)
 const ARCHIVOS = ["./", "./index.html", "./manifest.webmanifest", "./icono-192.png", "./icono-512.png", "./icono-nequi.png", "./icono-daviplata.png"];
 
@@ -12,7 +12,7 @@ self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== RESPUESTAS).map(k => caches.delete(k)))));
   self.clients.claim();
 });
-/* Envíos al servidor que no se cortan al salir de la app: la página manda el POST con ?rid=…; aquí se hace el envío
+/* Envíos y consultas al servidor que no se cortan al salir de la app: la página los manda con ?rid=…; aquí se hace el envío
    de verdad (sin el rid) y la respuesta se guarda. Si la página se congeló o se cerró a mitad, al volver la pide a
    ./__respuesta?rid=… (si aún viene en camino, espera a que llegue). */
 const enCamino = new Map();
@@ -28,9 +28,11 @@ function limpiarRespuestas(){
 function enviarConRespaldo(e, url){
   const rid = url.searchParams.get("rid");
   url.searchParams.delete("rid");
-  const p = e.request.text()
-    .then(cuerpo => fetch(url.href, {method: "POST", body: cuerpo, credentials: "omit", redirect: "follow",
-      headers: {"Content-Type": e.request.headers.get("Content-Type") || "text/plain;charset=utf-8"}}))
+  const post = e.request.method === "POST";
+  const p = (post ? e.request.text() : Promise.resolve(null))
+    .then(cuerpo => fetch(url.href, post ? {method: "POST", body: cuerpo, credentials: "omit", redirect: "follow",
+      headers: {"Content-Type": e.request.headers.get("Content-Type") || "text/plain;charset=utf-8"}}
+      : {credentials: "omit", redirect: "follow", cache: "no-store"}))
     .then(r => r.text().then(texto => ({status: r.status, texto})))
     .then(res => guardarRespuesta(rid, res).catch(() => {}).then(() => res));
   enCamino.set(rid, p);
@@ -48,7 +50,7 @@ function entregarRespuesta(rid){
 
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
-  if (e.request.method === "POST" && url.hostname === "script.google.com" && url.searchParams.has("rid")) return enviarConRespaldo(e, url);
+  if ((e.request.method === "POST" || e.request.method === "GET") && url.hostname === "script.google.com" && url.searchParams.has("rid")) return enviarConRespaldo(e, url);
   if (url.origin === location.origin && url.pathname.endsWith("/__respuesta")){
     const rid = url.searchParams.get("rid");
     if (url.searchParams.has("borrar"))   // la página ya la recibió: no hace falta guardarla

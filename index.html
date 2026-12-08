@@ -613,7 +613,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.7.80 · 8-dic-2026";
+const VERSION = "v2.7.85 · 8-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -634,11 +634,14 @@ window.fetch = (url, op) => {
   const u = typeof url === "string" ? url : (url && url.url) || "";
   if(/script\.google(usercontent)?\.com/.test(u)){
     op = Object.assign({credentials:"omit", redirect:"follow"}, op || {});
-    if(String(op.method || "").toUpperCase() === "POST" && typeof url === "string") return fetchConRespaldo(url, op);
+    const metodo = String(op.method || "GET").toUpperCase();
+    // Envíos (POST) y consultas con acción (KPIs, conteos…; la lista de precios va directa)
+    if(typeof url === "string" && op.mode !== "no-cors" && (metodo === "POST" || (metodo === "GET" && /[?&]accion=/.test(url))))
+      return fetchConRespaldo(url, op);
   }
   return fetchOriginal(url, op);
 };
-/* Que no se corte al salir de la app: los envíos al servidor (POST) los hace el service worker (sw.js), que sigue
+/* Que no se corte al salir de la app: los envíos al servidor (POST) y las consultas con acción (GET, como los KPIs) los hace el service worker (sw.js), que sigue
    trabajando aunque la app quede en segundo plano o el celular congele la página. Guarda la respuesta con un número
    (rid); si a la página se le cortó la llamada mientras estaba afuera, al volver la recoge de ahí en vez de fallar.
    El servidor no usa el ?rid= (lee solo el cuerpo). Sin service worker la llamada va directa, como antes. */
@@ -646,7 +649,7 @@ const RID_KEY = "rid_en_curso";
 async function fetchConRespaldo(url, op){
   if(!(navigator.serviceWorker && navigator.serviceWorker.controller)) return fetchOriginal(url, op);
   const rid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  let accion = ""; try{ accion = JSON.parse(op.body).accion || ""; }catch(e){}
+  let accion = ""; try{ accion = op.body ? JSON.parse(op.body).accion || "" : (/[?&]accion=([^&]*)/.exec(url) || [])[1] || ""; }catch(e){}
   ridAnotar(rid, accion);
   let salio = document.hidden;
   const marcar = () => { if(document.hidden) salio = true; };
