@@ -1873,7 +1873,7 @@ function pintarPrecios(){
         ${p.ignorado ? `<div class="pr-sub" style="color:#ffd23f">Ignorado: ${esc(p.ignorado.motivo || "")} · ${esc(p.ignorado.fecha || "")}${p.ignorado.quien ? " · " + esc(p.ignorado.quien) : ""}</div>` : ""}
         <div class="pr-acciones">
           <button class="chip" data-pr-precio="${i}">Cambiar precio</button>
-          <button class="chip" data-pr-pdf="${i}">📄 Ver factura</button>
+          ${f.por_app === false && !f.pdf ? `<span class="pr-sub" style="align-self:center">✋ Subida a mano</span>` : `<button class="chip" data-pr-pdf="${i}">📄 Ver factura</button>`}
           ${p.ignorado ? `<button class="chip" data-pr-volver="${i}">Mostrar otra vez</button>` : `<button class="chip" data-pr-ign="${i}">Ignorar</button>`}
         </div>
       </div>`;
