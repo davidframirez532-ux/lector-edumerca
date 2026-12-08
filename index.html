@@ -613,7 +613,7 @@
 
 <script>
 /* =========== CONFIGURACIÓN =========== */
-const VERSION = "v2.7.65 · 8-dic-2026";
+const VERSION = "v2.7.70 · 8-dic-2026";
 const API_URL_DEFECTO = "https://script.google.com/macros/s/AKfycbyCpzCB0tK4DskCIlBsThHdq5Ju1D9YotOXvlcG_1Caas4memDVbvLG50obYAkQ0Kod/exec";
 const SEGUNDOS_CAMARA = 30;
 const SEGUNDOS_RESULTADO = 8;
@@ -1953,7 +1953,8 @@ function alertasCompras(k, det, lista, mas){
   return h;
 }
 /* Fila de una alerta de IVA: producto, qué no coincide, de qué factura salió y los botones Ver factura / Modificar IVA / Ignorar.
-   Si la compra no la subió la app (por_app === false: se hizo a mano en Siigo) dice "Subida a mano" en vez de Ver factura.
+   Si la compra no la subió la app (por_app === false: se hizo a mano en Siigo) dice "Subida a mano" en vez de Ver factura
+   y el botón Poner IVA de la factura sale apagado (clarito, no se deja oprimir).
    Con el servidor viejo (sin los datos de la factura) solo sale Ignorar, que lo pone compras.js. */
 function filaAlertaIva(x){
   const cod = esc(x.codigo), nom = esc(x.nombre || "");
@@ -1964,7 +1965,9 @@ function filaAlertaIva(x){
   const botones = !nuevo ? "" : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${
     x.por_app === false ? `<span style="flex:none;align-self:center;font-size:.8rem;opacity:.75;padding:4px 2px">✋ Subida a mano</span>` :
     (x.documento || x.factura || x.pdf) ? btn(`data-iva-factura="${cod}"`, "📄 Ver factura") : ""}${
-    x.estado === "NO COINCIDE" && x.iva_factura !== "" ? btn(`data-iva-modificar="${cod}"`, "✏️ Poner IVA de la factura") : ""}${
+    x.estado === "NO COINCIDE" && x.iva_factura !== "" ? (x.por_app === false
+      ? `<button class="sec chico" disabled title="La compra se subió a mano en Siigo: revisa el IVA allá" style="padding:4px 10px;font-size:.8rem;flex:none;opacity:.4;cursor:not-allowed">✏️ Poner IVA de la factura</button>`
+      : btn(`data-iva-modificar="${cod}"`, "✏️ Poner IVA de la factura")) : ""}${
     btn(`data-iva-ignorar="${cod}" data-iva-nombre="${nom}"`, "Ignorar")}</div>`;
   return `<div class="fila-dato" style="display:block">
     <div style="display:flex;justify-content:space-between;gap:10px"><span>${nom}<small style="display:block;opacity:.65">${esc(x.estado)}</small></span>
