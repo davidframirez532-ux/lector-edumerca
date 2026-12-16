@@ -897,6 +897,21 @@ async function revisarPorGuardar(){
   }catch(e){ console.warn(e); }
   finally{ revisandoGuardar = false; pintarPorGuardar(false); }
 }
+/* ✓ Quitar a mano una compra de "no han movido el stock": la revisión sola compara el stock antes y ahora, y se
+   equivoca cuando otro movimiento (desarme, conteo, venta por otro lado) cambió el mismo producto. */
+async function marcarGuardada(doc, boton){
+  if(!confirm(`¿Ya guardaste ${doc} en Siigo (Editar → Guardar)?\n\nSe quita de la lista aunque el stock no cuadre.`)) return;
+  if(boton){ boton.disabled = true; boton.textContent = "Quitando…"; }
+  try{
+    const r = await postAdmin({accion: "compra_guardada", doc: doc});
+    if(r && r.pendientes) porGuardar = r;
+    else if(porGuardar && porGuardar.pendientes) porGuardar.pendientes = porGuardar.pendientes.filter(c => c.doc !== doc);
+    try{ localStorage.setItem("cp_por_guardar", JSON.stringify(porGuardar)); }catch(e){}
+    if(siigoAbierta === doc) siigoAbierta = "";
+  }catch(e){
+    alert("No se pudo quitar: " + e.message);
+  }finally{ pintarPorGuardar(false); }
+}
 /* ✏️ Editar en Siigo: Siigo no da por la API el número de su página de cada compra, así que se abre la lista de compras
    de Siigo y se copia el nombre de la compra (FC-1-127) para buscarla. Al volver a la app se revisa sola si ya sumó el stock; si quedó,
    se cierra la ventana de Siigo (solo funciona donde el navegador lo deja, casi nunca en el celular). */
@@ -948,6 +963,8 @@ function pintarPorGuardar(cargando){
           : `antes ${st(p.antes)} · ahora ${st(p.ahora)} · debe sumar +${num(p.suma)}`) + `</small>`).join("") +
       `<button class="ppal chico" data-cp-siigo="${esc(c.doc)}" style="display:block;margin:8px 0 4px;width:100%;box-sizing:border-box;white-space:normal">` +
       `${siigoAbierta === c.doc ? "↻ Volver a abrir Siigo" : "✏️ Editar en Siigo"} (${esc(c.doc)})</button>` +
+      `<button class="sec chico" data-cp-guardada="${esc(c.doc)}" style="display:block;margin:4px 0 4px;width:100%;box-sizing:border-box;white-space:normal">` +
+      `✓ Ya la guardé y el stock sí cambió · quitar</button>` +
       `</div>`).join("") +
     `<p class="nota" style="margin:6px 0 0">El botón abre la lista de compras de Siigo y copia el número de la compra (si hay
       casilla de buscar, pégalo ahí). Ábrela, dale <b>Editar</b> → <b>Guardar</b> y vuelve a la app: al volver revisa sola.</p>` +
@@ -1034,6 +1051,8 @@ $("cpItems").addEventListener("click", e => {
   if(e.target.closest("#btnCpYaGuarde")){ revisarPorGuardar(); return; }
   const bs = e.target.closest("[data-cp-siigo]");
   if(bs){ editarEnSiigo(bs.dataset.cpSiigo); return; }
+  const bg = e.target.closest("[data-cp-guardada]");
+  if(bg){ marcarGuardada(bg.dataset.cpGuardada, bg); return; }
   if(e.target.closest("#btnCpIrAjustes")){ abrirAjustes(); return; }
   const b = e.target.closest(".item"); if(!b || !cola) return;
   sel = cola.facturas.find(f => f.id === b.dataset.id);
