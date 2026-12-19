@@ -3327,12 +3327,12 @@ function pintarMargenes(){
   const k = kpis || {}, panel = $("kpiPanel");
   const lista = k.margenes_revisar || [], ign = k.margenes_ignorados || [];
   if(!lista.length && !ign.length) return;
-  const fila = (x, i, tipo) => `<button class="item" data-mr-abrir="${tipo}:${i}" style="width:100%;text-align:left">
-    <span class="nom" style="font-size:1rem">${esc(x.nombre || x.codigo)}
-      <small style="display:block;font-size:.9rem;margin-top:2px">${x.doc ? `<b style="color:#8fc9ff">${esc(x.doc)}</b> · ` : ""}${
+  const fila = (x, i, tipo) => `<button class="item item-al" data-mr-abrir="${tipo}:${i}">
+    <span class="nom">${esc(x.nombre || x.codigo)}
+      <small>${x.doc ? `<b style="color:#8fc9ff">${esc(x.doc)}</b> · ` : ""}${
         esc(x.proveedor || x.nit || "")}${tipo === "ign" && x.motivo ? " · " + esc(x.motivo) : ""}</small></span>
-    <span class="pre" style="font-size:1.05rem;color:${tipo === "ign" ? "inherit" : "#ff9a86"}">${
-      x.margen_venta_pct != null ? num(x.margen_venta_pct) + "%" : ""}<small>›</small></span></button>`;
+    <span class="pre" style="color:${tipo === "ign" ? "inherit" : "#ff9a86"}">${
+      x.margen_venta_pct != null ? num(x.margen_venta_pct) + "%" : ""}</span><span class="flecha">›</span></button>`;
   let h = `<details class="alerta"><summary><span>Márgenes por revisar</span>
     <span class="num-alerta ${lista.length ? "" : "cero"}">${lista.length}</span></summary>
     <p class="nota" style="margin:0 0 6px">Más de 35% de margen sobre la venta con el último costo (sin las bonificaciones a $1).
